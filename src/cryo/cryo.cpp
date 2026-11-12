@@ -241,6 +241,16 @@ void incflo::cryo_read_plunge_protocol()
                      "' is not recognized; use 'sim_inputs', 'tc_experiment' or 'sample_experiment'");
     }
 
+    pp.query("cryo_tc_contact_time", m_cryo_tc_contact_time);
+    if (m_cryo_tc_contact_time < Real(0.0))
+    {
+        amrex::Abort("incflo.cryo_tc_contact_time must be >= 0");
+    }
+    if (m_cryo_tc_contact_time > Real(0.0) && m_cryo_plunge_protocol != PlungeProtocol::tc_experiment)
+    {
+        amrex::Abort("incflo.cryo_tc_contact_time is set, but cryo_plunge_protocol is not tc_experiment");
+    }
+
     if (m_cryo_plunge_protocol == PlungeProtocol::sim_inputs)
     {
         int const n_plunge_vel = pp.countval("cryo_plunge_vel");
@@ -278,9 +288,12 @@ void incflo::cryo_plunge_state(Real time, Real &velz_plunge, Real &plunge_disp) 
         // always been driven and is well inside the off-stamp error the
         // projection already absorbs. cryo_tc uses speed > 0 / depth > 0 for
         // descending, hence the sign flips.
-        cryo_tc::ThermocoupleMotion const motion = cryo_tc::evaluate_motion(time);
+        // Sim t = 0 is liquid contact, cryo_tc_contact_time after the spline's
+        // t = 0 (the motor's 230 mm crossing); depth is measured from contact.
+        Real const t_contact = m_cryo_tc_contact_time;
+        cryo_tc::ThermocoupleMotion const motion = cryo_tc::evaluate_motion(time + t_contact);
         velz_plunge = -motion.speed;
-        plunge_disp = -motion.depth;
+        plunge_disp = -(motion.depth - cryo_tc::evaluate_motion(t_contact).depth);
         return;
     }
 
@@ -341,6 +354,15 @@ cryo_stamp::DiskParams incflo::cryo_disk_params (Real velz_plunge, Real plunge_d
     p.sample_layer_thickness = m_cryo_sample_layer_thickness;
     p.velz_plunge = velz_plunge;
     p.plunge_disp = plunge_disp;
+
+    if (m_cryo_geometry == 10 || m_cryo_geometry == 11 || m_cryo_geometry == 12)
+    {
+        // Bead diameter presets: 10: 60 um, 11: 85 um, 12: 420 um
+        p.bead_radius = (m_cryo_tc_bead_diameter > Real(0.0)) ? Real(0.5) * m_cryo_tc_bead_diameter
+                      : (m_cryo_geometry == 10) ? Real(0.03)
+                      : (m_cryo_geometry == 11) ? Real(0.0425)
+                                                : Real(0.21);
+    }
 
     p.is_disk = cryo_grid_geom(m_cryo_geometry, p.grid);
     if (p.is_disk)

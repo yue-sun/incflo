@@ -198,6 +198,10 @@ void incflo::ReadParameters ()
             }
             pp.query("cryo_temp_eth", m_cryo_temp_eth);
             pp.query("cryo_disk_init_z", m_cryo_disk_init_z);
+            pp.query("cryo_tc_bead_diameter", m_cryo_tc_bead_diameter);
+            if (m_cryo_tc_bead_diameter > 0. && (m_cryo_geometry < 10 || m_cryo_geometry > 12)) {
+                amrex::Abort("incflo.cryo_tc_bead_diameter is set, but cryo_geometry is not a thermocouple (10, 11, 12)");
+            }
             pp.query("cryo_temp_stats_file", m_temp_stats_file);
             pp.query("cryo_temp_stats_int", m_temp_stats_int);
             // Additive wiper/obstacle primitives (see cryo.H CryoSolid)

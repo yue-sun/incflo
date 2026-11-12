@@ -136,6 +136,7 @@ namespace cryo_stamp
         amrex::Real sample_layer_thickness = amrex::Real(0.0);
         amrex::Real velz_plunge = amrex::Real(0.0);
         amrex::Real plunge_disp = amrex::Real(0.0);
+        amrex::Real bead_radius = amrex::Real(0.0);    // thermocouple bead (geometry 10-12)
     };
 
     ///////////////////////////////////////////////////////////////////////////
@@ -186,15 +187,11 @@ namespace cryo_stamp
         else if (p.geometry == 10 || p.geometry == 11 || p.geometry == 12)
         {
             // Thermocouple probe, modelled as a sphere centred on the plunge
-            // path, moving with the measured linear-motor kinematics. One table
-            // of bead radii instead of three copies of the same block:
-            //   10:  60 um bead diameter with  25 um wire
-            //   11:  85 um bead diameter with  25 um wire
-            //   12: 420 um bead diameter with 127 um wire
+            // path, moving with the measured linear-motor kinematics. Radius
+            // from cryo_disk_params (incflo.cryo_tc_bead_diameter, else the
+            // preset of the geometry).
             // The existing cryo setup uses cell_type -2 for thermocouple material.
-            amrex::Real const rtc1 = (p.geometry == 10) ? amrex::Real(0.03)
-                                   : (p.geometry == 11) ? amrex::Real(0.0425)
-                                                        : amrex::Real(0.21);
+            amrex::Real const rtc1 = p.bead_radius;
             // Same kinematics as every other geometry: plunge_disp < 0 while
             // descending, so the bead centre sits at z = rtc1 + plunge_disp.
             amrex::Real const zz = z - rtc1 - p.plunge_disp;

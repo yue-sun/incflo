@@ -816,6 +816,8 @@ private:
     bool m_cryo_temp_top_dirichlet = false;  // incflo.cryo_temp_top_bc: pin (false) | dirichlet (true)
     amrex::Real m_cryo_temp_eth = 0.;
     amrex::Real m_cryo_disk_init_z = -1.;  // initial disk center z offset; -1 = use default (disk radius)
+    amrex::Real m_cryo_tc_bead_diameter = -1.;  // thermocouple bead diameter [mm] (geometry 10-12); -1 = preset of the geometry
+    amrex::Real m_cryo_tc_contact_time = 0.;    // liquid contact on the tc_experiment trajectory [ms after its t = 0]
 
     // Per-cell_type temperature stats diagnostic (see write_temperature_stats)
     std::string m_temp_stats_file = "temperature_stats.dat";
