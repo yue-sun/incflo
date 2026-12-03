@@ -24,11 +24,13 @@ CASES="${CASES:-tc1 tc2 tc3}"
 NRANKS="${NRANKS:-64}"
 MEM_MIN_GB="${MEM_MIN_GB:-24}"
 DISK_MIN_GB="${DISK_MIN_GB:-300}"
-queue_log="${SCRIPT_DIR}/tc_queue_$(date +%m%d_%H%M%S).log"
+DATA_DIR="${CRYO_DATA_ROOT:-/data/$(id -un)/cryoflo/incflo}/$(basename "${SCRIPT_DIR}")"
+mkdir -p "${DATA_DIR}"
+queue_log="${DATA_DIR}/tc_queue_$(date +%m%d_%H%M%S).log"
 
 log() { echo "$(date '+%F %T')  $*" | tee -a "${queue_log}"; }
 mem_avail_gb() { awk '/^MemAvailable:/ { printf "%d", $2 / 1048576 }' /proc/meminfo; }
-disk_free_gb() { df -Pk "${SCRIPT_DIR}" | awk 'NR == 2 { printf "%d", $4 / 1048576 }'; }
+disk_free_gb() { df -Pk "${DATA_DIR}" | awk 'NR == 2 { printf "%d", $4 / 1048576 }'; }
 # The case's mpirun and ranks: their command lines hold "<exe>.ex inputs.cryo_<case>_cup".
 stop_case() { pkill "-$1" -u "$(id -u)" -f "\.ex inputs\.cryo_$2_cup( |$)" || true; }
 
@@ -69,7 +71,7 @@ for c in ${CASES}; do
     wait "${launcher}"
     status=$?
     set -e
-    run_dir="$(ls -dt "${SCRIPT_DIR}/${c}_cup_cpu_"* 2>/dev/null | head -n 1)" || true
+    run_dir="$(ls -dt "${DATA_DIR}/${c}_cup_cpu_"* 2>/dev/null | head -n 1)" || true
     log "${c}: exit ${status}, ${run_dir##*/}"
     if [[ -f "${run_dir}/summary.txt" ]]; then
         sed 's/^/        /' "${run_dir}/summary.txt" >> "${queue_log}"

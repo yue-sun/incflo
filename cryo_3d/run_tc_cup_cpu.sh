@@ -22,6 +22,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Run output goes to DATA_DIR on the /data disk, with a symlink to it here.
+DATA_DIR="${CRYO_DATA_ROOT:-/data/$(id -un)/cryoflo/incflo}/$(basename "${SCRIPT_DIR}")"
 EXECUTABLE="${EXECUTABLE:-${SCRIPT_DIR}/incflo3d.gnu.TPROF.MPI.OMP.EB.ex}"
 input_name="${INPUT:?set INPUT, e.g. INPUT=inputs.cryo_tc1_cup}"
 case_name="${input_name#inputs.cryo_}"
@@ -33,8 +35,9 @@ export OMPI_MCA_btl_vader_single_copy_mechanism=none
 [[ -x "${EXECUTABLE}" ]] || { echo "Executable not found: ${EXECUTABLE} (see make line above)" >&2; exit 1; }
 [[ -f "${SCRIPT_DIR}/${input_name}" ]] || { echo "Missing input: ${input_name}" >&2; exit 1; }
 
-run_dir="${SCRIPT_DIR}/${case_name}_cpu_$(date +%m%d_%H%M%S)"
+run_dir="${DATA_DIR}/${case_name}_cpu_$(date +%m%d_%H%M%S)"
 mkdir -p "${run_dir}"
+ln -s "${run_dir}" "${SCRIPT_DIR}/"
 cp "${SCRIPT_DIR}/${input_name}" "${run_dir}/"
 cd "${run_dir}"
 echo "run dir: ${run_dir}"

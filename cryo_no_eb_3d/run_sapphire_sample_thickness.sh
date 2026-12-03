@@ -11,6 +11,8 @@ set -euo pipefail
 
 # --- configuration --------------------------------------------------------
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Run folders are in DATA_DIR on the /data disk (made by the generator).
+DATA_DIR="${CRYO_DATA_ROOT:-/data/$(id -un)/cryoflo/incflo}/$(basename "${SCRIPT_DIR}")"
 EXECUTABLE="${SCRIPT_DIR}/incflo3d.gnu.OMP.ex"
 
 # Sample-layer thickness values to sweep (mm). Must match the generator.
@@ -31,7 +33,7 @@ if ! command -v screen >/dev/null 2>&1; then
 fi
 
 for t in "${THICKNESSES[@]}"; do
-    run_dir="${SCRIPT_DIR}/sapphire_disk_sample_layer_${t}"
+    run_dir="${DATA_DIR}/sapphire_disk_sample_layer_${t}"
     input_name="inputs.cryo_sapphire_disk_sample_layer_${t}"
     log_file="${run_dir}/run.log"
     session="sapphire_t${t}"

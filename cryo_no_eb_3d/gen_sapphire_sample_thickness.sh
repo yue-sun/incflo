@@ -14,6 +14,8 @@ set -euo pipefail
 
 # --- configuration --------------------------------------------------------
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Run folders go to DATA_DIR on the /data disk, with a symlink to each here.
+DATA_DIR="${CRYO_DATA_ROOT:-/data/$(id -un)/cryoflo/incflo}/$(basename "${SCRIPT_DIR}")"
 TEMPLATE="${SCRIPT_DIR}/inputs.cryo_sapphire_disk_sample_layer_template"
 
 # Sample-layer thickness values to sweep (mm).
@@ -29,11 +31,13 @@ if [[ ! -f "${TEMPLATE}" ]]; then
 fi
 
 for t in "${THICKNESSES[@]}"; do
-    run_dir="${SCRIPT_DIR}/sapphire_disk_sample_layer_${t}"
+    run_dir="${DATA_DIR}/sapphire_disk_sample_layer_${t}"
     input_name="inputs.cryo_sapphire_disk_sample_layer_${t}"
     input_path="${run_dir}/${input_name}"
 
     mkdir -p "${run_dir}"
+    link="${SCRIPT_DIR}/sapphire_disk_sample_layer_${t}"
+    [[ -e "${link}" ]] || ln -s "${run_dir}" "${link}"
 
     # Replace the thickness value, preserving any trailing comment on the line.
     sed -E "s|^([[:space:]]*${KEY}[[:space:]]*=[[:space:]]*)[^#[:space:]]+|\1${t}|" \

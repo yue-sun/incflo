@@ -20,6 +20,8 @@ set -euo pipefail
 # --- configuration --------------------------------------------------------
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+# Run output goes to DATA_DIR on the /data disk, with a symlink to it here.
+DATA_DIR="${CRYO_DATA_ROOT:-/data/$(id -un)/cryoflo/incflo}/$(basename "${SCRIPT_DIR}")"
 EXECUTABLE="${SCRIPT_DIR}/incflo3d.gnu.CUDA.ex"
 
 CASE="gold_grid_sample_full_mix_L3"
@@ -63,11 +65,13 @@ if { (( gpu_mem > 1024 )) || (( gpu_util > 10 )); } && [[ "${FORCE:-0}" != "1" ]
 fi
 
 # Plotfiles are ~0.5 GB each at NATIVE_32 and 50 of them are expected.
-avail_gb=$(df -BG --output=avail "${SCRIPT_DIR}" | tail -1 | tr -dc '0-9')
+mkdir -p "${DATA_DIR}"
+avail_gb=$(df -BG --output=avail "${DATA_DIR}" | tail -1 | tr -dc '0-9')
 (( avail_gb < 100 )) && echo "WARNING: only ${avail_gb} GB free; expect ~25-30 GB of output." >&2
 
-run_dir="${SCRIPT_DIR}/L3_prod_$(date +%m%d_%H%M%S)"
+run_dir="${DATA_DIR}/L3_prod_$(date +%m%d_%H%M%S)"
 mkdir -p "${run_dir}"
+ln -s "${run_dir}" "${SCRIPT_DIR}/"
 cp "${template}" "${run_dir}/${input_name}"
 cd "${run_dir}"
 

@@ -11,6 +11,8 @@ set -euo pipefail
 
 # --- configuration --------------------------------------------------------
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Run output goes to DATA_DIR on the /data disk, with a symlink to it here.
+DATA_DIR="${CRYO_DATA_ROOT:-/data/$(id -un)/cryoflo/incflo}/$(basename "${SCRIPT_DIR}")"
 EXECUTABLE="${SCRIPT_DIR}/incflo3d.gnu.OMP.ex"
 
 # Test cases to run. Each must have a matching inputs.cryo_<case> file.
@@ -31,7 +33,7 @@ if ! command -v screen >/dev/null 2>&1; then
 fi
 
 for c in "${CASES[@]}"; do
-    run_dir="${SCRIPT_DIR}/${c}"
+    run_dir="${DATA_DIR}/${c}"
     input_name="inputs.cryo_${c}"
     template="${SCRIPT_DIR}/${input_name}"
     log_file="${run_dir}/run.log"
@@ -44,6 +46,7 @@ for c in "${CASES[@]}"; do
 
     # Drop the input file into its own run folder.
     mkdir -p "${run_dir}"
+    [[ -e "${SCRIPT_DIR}/${c}" ]] || ln -s "${run_dir}" "${SCRIPT_DIR}/${c}"
     cp "${template}" "${run_dir}/${input_name}"
 
     # Launch in a detached screen session running OpenMP.

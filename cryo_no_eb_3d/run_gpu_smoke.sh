@@ -14,6 +14,8 @@ set -euo pipefail
 # --- configuration --------------------------------------------------------
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+# Run output goes to DATA_DIR on the /data disk, with a symlink to it here.
+DATA_DIR="${CRYO_DATA_ROOT:-/data/$(id -un)/cryoflo/incflo}/$(basename "${SCRIPT_DIR}")"
 EXECUTABLE="${SCRIPT_DIR}/incflo3d.gnu.CUDA.ex"
 
 CASE="gold_grid_sample_full_mix_coarse"
@@ -35,8 +37,9 @@ if [[ ! -f "${template}" ]]; then
 	        exit 1
 fi
 
-run_dir="${SCRIPT_DIR}/gpu_smoke_$(date +%m%d_%H%M%S)"
+run_dir="${DATA_DIR}/gpu_smoke_$(date +%m%d_%H%M%S)"
 mkdir -p "${run_dir}"
+ln -s "${run_dir}" "${SCRIPT_DIR}/"
 cp "${template}" "${run_dir}/${input_name}"
 
 cd "${run_dir}"
