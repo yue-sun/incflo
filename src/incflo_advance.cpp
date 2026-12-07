@@ -29,6 +29,13 @@ void incflo::Advance()
                        << " with dt = " << m_dt << ".\n" << std::endl;
     }
 
+#ifdef INCFLO_SIM_CRYO
+    // Stamp before the new -> old copy, so the old-time data hold the solid velocity too
+    if (m_sim_cryo) {
+        cryo_update(m_cur_time);
+    }
+#endif
+
     copy_from_new_to_old_velocity();
     copy_from_new_to_old_density();
     copy_from_new_to_old_cp();
@@ -70,12 +77,6 @@ void incflo::Advance()
         for (int lev = 0; lev <= finest_level; ++lev) {
             set_eb_temperature(lev, m_t_old[lev], *get_temperature_eb()[lev], 1);
         }
-    }
-#endif
-
-#ifdef INCFLO_SIM_CRYO
-    if (m_sim_cryo) {
-        cryo_update(m_cur_time);
     }
 #endif
 
