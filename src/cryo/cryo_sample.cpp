@@ -55,7 +55,7 @@ void incflo::cryo_read_samples ()
             VoxelShape vs;
             vs.name = vox_path;
             std::ifstream vfs(vox_path);
-            if (!vfs) { amrex::Abort("cryo_read_samples: cannot open vox " + vox_path); }
+            if (!vfs) { amrex::Abort("cryo_read_samples: cannot open shape " + vox_path); }
             std::string vline;
             bool have_size = false, have_dims = false;
             while (std::getline(vfs, vline)) {
@@ -64,7 +64,13 @@ void incflo::cryo_read_samples ()
                 std::istringstream vs_ss(vline);
                 std::string tok;
                 if (!(vs_ss >> tok)) { continue; }
-                if (tok == "voxel_size_mm") {
+                if (tok == "semi_spheroid_mm") {
+                    // .sph: semi_spheroid_mm a c
+                    if (!(vs_ss >> vs.sph_a >> vs.sph_c) || vs.sph_a <= Real(0.0) || vs.sph_c <= Real(0.0)) {
+                        amrex::Abort("cryo_read_samples: need 'semi_spheroid_mm a c' with a, c > 0 in " + vox_path);
+                    }
+                    vs.kind = 1;
+                } else if (tok == "voxel_size_mm") {
                     vs_ss >> vs.voxel_size_mm; have_size = true;
                 } else if (tok == "dims") {
                     vs_ss >> vs.nx >> vs.ny >> vs.nz; have_dims = true;
@@ -79,7 +85,11 @@ void incflo::cryo_read_samples ()
                     }
                 }
             }
-            if (!have_size || !have_dims) { amrex::Abort("cryo_read_samples: " + vox_path + " missing voxel_size_mm or dims"); }
+            if (vs.kind == 1) {
+                if (have_size || have_dims) { amrex::Abort("cryo_read_samples: " + vox_path + " mixes semi_spheroid_mm with voxel data"); }
+            } else if (!have_size || !have_dims) {
+                amrex::Abort("cryo_read_samples: " + vox_path + " missing voxel_size_mm or dims");
+            }
             shape_idx = static_cast<int>(m_cryo_shapes.size());
             m_cryo_shapes.push_back(std::move(vs));
         }
@@ -143,12 +153,23 @@ void incflo::cryo_upload_samples ()
         cv.flip = c.flip ? 1 : 0;
         cv.scale = c.scale;
         cv.label = c.label;
-        // In-plane bound of the voxel block about the cell center, with a
-        // margin for rounding: apply_samples skips points outside it.
-        cryo_stamp::VoxelView const& sv = shapes_h[c.shape_idx];
-        Real const half = Real(0.5) * c.scale * sv.voxel_size_mm *
-                          std::sqrt(Real(sv.nx) * Real(sv.nx) + Real(sv.nz) * Real(sv.nz));
-        cv.r_bound2 = half * half * Real(1.0 + 1.0e-9);
+        // In-plane bound of the shape about the cell center, with a margin for
+        // rounding: apply_samples skips points outside it.
+        VoxelShape const& vs = m_cryo_shapes[c.shape_idx];
+        if (vs.kind == 1) {
+            Real const a = c.scale * vs.sph_a;
+            Real const h = c.scale * vs.sph_c;
+            cv.kind = 1;
+            cv.sph_h = h;
+            cv.sph_inv_a2 = Real(1.0) / (a * a);
+            cv.sph_inv_c2 = Real(1.0) / (h * h);
+            cv.r_bound2 = a * a * Real(1.0 + 1.0e-9);
+        } else {
+            cryo_stamp::VoxelView const& sv = shapes_h[c.shape_idx];
+            Real const half = Real(0.5) * c.scale * sv.voxel_size_mm *
+                              std::sqrt(Real(sv.nx) * Real(sv.nx) + Real(sv.nz) * Real(sv.nz));
+            cv.r_bound2 = half * half * Real(1.0 + 1.0e-9);
+        }
     }
 
     auto upload = [] (auto const& host, auto& device) {

@@ -3,11 +3,18 @@
 
 // Included from cryo.H (inside the incflo class body) — declare ONLY nested
 // types + members here, no #include directives. Discrete biological samples
-// voxelized offline (Fiji STL -> .vox) and stamped on a disk host.
+// stamped on a disk host: voxelized offline (Fiji STL -> .vox), or analytic
+// semi-spheroids (.sph).
 
+// A sample shape: an occupancy mask read from a .vox file, or (kind 1) a
+// semi-spheroid (r/a)^2 + (n/c)^2 <= 1 read from a .sph file, n >= 0 the height
+// above the disk face and r the in-plane distance from the sample center.
 struct VoxelShape
 {
-    std::string name;                       // source .vox path (cache key)
+    std::string name;                       // source .vox / .sph path (cache key)
+    int kind = 0;                           // 0 = voxel mask, 1 = semi-spheroid
+    amrex::Real sph_a = amrex::Real(0.0);   // semi-spheroid: in-plane semi-axis [mm]
+    amrex::Real sph_c = amrex::Real(0.0);   //                height [mm]
     int nx = 0, ny = 0, nz = 0;
     amrex::Real voxel_size_mm = amrex::Real(0.0);
     amrex::Vector<char> occ;                // size nx*ny*nz, idx = i + nx*(j + ny*k)

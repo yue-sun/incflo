@@ -103,7 +103,11 @@ namespace cryo_stamp
         int flip = 0;                           // mirror local x before rotation
         amrex::Real scale = amrex::Real(1.0);   // multiplies voxel_size_mm
         int label = 1;                          // cell_type (1..n)
-        amrex::Real r_bound2 = amrex::Real(0.0);  // squared in-plane radius that holds every voxel
+        amrex::Real r_bound2 = amrex::Real(0.0);  // squared in-plane radius that holds the whole shape
+        int kind = 0;                           // 0 = voxel shape, 1 = semi-spheroid
+        amrex::Real sph_h = amrex::Real(0.0);       // semi-spheroid, scaled: height c
+        amrex::Real sph_inv_a2 = amrex::Real(0.0);  //                        1/a^2
+        amrex::Real sph_inv_c2 = amrex::Real(0.0);  //                        1/c^2
     };
 
     // Everything the per-cell sample stamp needs: the three device arrays plus
@@ -368,6 +372,26 @@ namespace cryo_stamp
         for (int n = 0; n < sd.n_cells; ++n)
         {
             CellView const& c = sd.cells[n];
+
+            if (c.kind == 1)
+            {
+                // semi-spheroid: (r/a)^2 + (n/c)^2 <= 1 above the face
+                if (ly > c.sph_h) { continue; }
+                Real const lx = x - c.cx;
+                Real const lz = rz - c.cz;
+                Real const r2 = lx * lx + lz * lz;
+                if (r2 > c.r_bound2) { continue; }
+                if (r2 * c.sph_inv_a2 + ly * ly * c.sph_inv_c2 <= Real(1.0))
+                {
+                    cell_type_ijk = c.label;
+                    velx = Real(0.0);
+                    vely = Real(0.0);
+                    velz = velz_plunge;
+                    return;
+                }
+                continue;
+            }
+
             VoxelView const& s = sd.shapes[c.shape_idx];
             Real const v = c.scale * s.voxel_size_mm;
             if (ly > Real(s.ny) * v) { continue; }      // above this cell's height
