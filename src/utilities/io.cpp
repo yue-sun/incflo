@@ -476,6 +476,11 @@ void incflo::WritePlotVariables(Vector<std::string> vars, const std::string& plo
             ++ncomp;
 #endif
         }
+        else if ( vars[n] == "cryo_vfrac" ) {
+#ifdef INCFLO_SIM_CRYO
+            if (m_sim_cryo && m_cryo_vfrac) { ncomp += 2; }
+#endif
+        }
         else if( vars[n] == "particle_count" ) {
 #ifdef INCFLO_USE_PARTICLES
             // Number of particles per cell
@@ -785,6 +790,18 @@ void incflo::WritePlotVariables(Vector<std::string> vars, const std::string& plo
                 }
             pltscaVarsName.push_back("cell_type");
             ++icomp;
+            }
+#endif
+        }
+        else if (vars[n] == "cryo_vfrac") {
+#ifdef INCFLO_SIM_CRYO
+            if (m_sim_cryo && m_cryo_vfrac) {
+                for (int lev = 0; lev <= finest_level; ++lev) {
+                    MultiFab::Copy(mf[lev], m_leveldata[lev]->cryo_vfrac, 0, icomp, 2, 0);
+                }
+                pltscaVarsName.push_back("vfrac_solid");
+                pltscaVarsName.push_back("vfrac_water");
+                icomp += 2;
             }
 #endif
         }

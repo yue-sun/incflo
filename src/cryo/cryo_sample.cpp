@@ -143,6 +143,12 @@ void incflo::cryo_upload_samples ()
         cv.flip = c.flip ? 1 : 0;
         cv.scale = c.scale;
         cv.label = c.label;
+        // In-plane bound of the voxel block about the cell center, with a
+        // margin for rounding: apply_samples skips points outside it.
+        cryo_stamp::VoxelView const& sv = shapes_h[c.shape_idx];
+        Real const half = Real(0.5) * c.scale * sv.voxel_size_mm *
+                          std::sqrt(Real(sv.nx) * Real(sv.nx) + Real(sv.nz) * Real(sv.nz));
+        cv.r_bound2 = half * half * Real(1.0 + 1.0e-9);
     }
 
     auto upload = [] (auto const& host, auto& device) {

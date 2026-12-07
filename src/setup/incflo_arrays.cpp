@@ -56,6 +56,12 @@ incflo::LevelData::LevelData (amrex::BoxArray const& ba,
     if (my_incflo->m_sim_cryo) {
         cell_type.define(ba, dm, 1, my_incflo->nghost_state());
         cell_type_o.define(ba, dm, 1, my_incflo->nghost_state());
+        if (my_incflo->m_cryo_vfrac) {
+            // all ethane until cryo_update_vfrac fills it
+            cryo_vfrac.define(ba, dm, 3, 0, MFInfo(), fact);
+            cryo_vfrac.setVal(0.0, 0, 2);
+            cryo_vfrac.setVal(-1.0, 2, 1);
+        }
     }
 #endif
     if (my_incflo->m_advection_type != "MOL") {

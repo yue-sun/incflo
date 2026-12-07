@@ -1,6 +1,7 @@
 #include <incflo.H>
 #include <prob_bc.H>
 #include <cryo/cryo_properties.H>
+#include <cryo/cryo_mix.H>
 #include <AMReX_FillPatchUtil.H>
 #include <AMReX_Interpolater.H>
 
@@ -28,42 +29,26 @@ void incflo::compute_cp (int lev, MultiFab& cp) const
 
 #ifdef INCFLO_SIM_CRYO
         if (m_sim_cryo) {
-            auto const& ct  = ld.cell_type.const_array(mfi);
             auto const& T_a = ld.temperature.const_array(mfi);
             // Copy the scalar member to a local: a device lambda may capture
             // `this` but must not dereference it (host pointer on the device).
             Real const l_cp_cryo = m_cp;
-            ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
-            {
-                if (ct(i,j,k) == -2) {
-                    // cp from spline [J/(g·K)] -> [J/(kg·K)] -> simulation units
-                    cp_a(i,j,k) = Real(cryo_props::cp_typeK(T_a(i,j,k))) * Real(1000.0) * cryo_props::conv_cp;
-                } else if (ct(i,j,k) == -3) {
-                    // gold EM grid: cp(T) [J/(g·K)] -> [J/(kg·K)] -> simulation units
-                    cp_a(i,j,k) = Real(cryo_grid::cp_gold(T_a(i,j,k))) * Real(1000.0) * cryo_props::conv_cp;
-                } else if (ct(i,j,k) == -4) {
-                    // sapphire disk: cp(T) from the Ditmars (1982) analytic law
-                    cp_a(i,j,k) = Real(cryo_grid::cp_sap(T_a(i,j,k))) * Real(1000.0) * cryo_props::conv_cp;
-                } else if (ct(i,j,k) == -5) {
-                    // diamond disk: cp(T) from the DeSorbo (1953) spline
-                    cp_a(i,j,k) = Real(cryo_grid::cp_dia(T_a(i,j,k))) * Real(1000.0) * cryo_props::conv_cp;
-                } else if (ct(i,j,k) == -6) {
-                    // gold plunger / debug sphere (same material as the EM grid)
-                    cp_a(i,j,k) = Real(cryo_grid::cp_gold(T_a(i,j,k))) * Real(1000.0) * cryo_props::conv_cp;
-                } else if (ct(i,j,k) == -7) {
-                    // wiper solid (PTFE) — constant cp, T-variation small at cryo temps
-                    cp_a(i,j,k) = cryo_props::cp_wip;
-                } else if (ct(i,j,k) == -1) {
-                    // liquid ethane: cp from NIST spline [J/(g·K)] -> [J/(kg·K)] -> sim units
-                    cp_a(i,j,k) = Real(cryo_props::cp_ethane(T_a(i,j,k))) * Real(1000.0) * cryo_props::conv_cp;
-                } else if (ct(i,j,k) >= 0) {
-                    // sample (water): cp(T) from the ET/IAPWS spline [J/(g·K)]
-                    // -> [J/(kg·K)] -> simulation units (clamped to 0-100 C)
-                    cp_a(i,j,k) = Real(cryo_props::cp_water(T_a(i,j,k))) * Real(1000.0) * cryo_props::conv_cp;
-                } else {
-                    cp_a(i,j,k) = l_cp_cryo;
-                }
-            });
+            if (m_cryo_vfrac) {
+                // cut cells: rho*cp averaged by volume (cryo_mix.H)
+                auto const& vf = ld.cryo_vfrac.const_array(mfi);
+                ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+                {
+                    cp_a(i,j,k) = cryo_mix::cp_cell(vf(i,j,k,0), vf(i,j,k,1), int(vf(i,j,k,2)),
+                                                    T_a(i,j,k), l_cp_cryo);
+                });
+            } else {
+                // by cell_type: splines in J/(g K) -> J/(kg K) -> sim units (cryo_mix.H)
+                auto const& ct = ld.cell_type.const_array(mfi);
+                ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+                {
+                    cp_a(i,j,k) = cryo_mix::cp_mat(ct(i,j,k), T_a(i,j,k), l_cp_cryo);
+                });
+            }
         } else {
             Real l_cp = m_cp;
             ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
@@ -95,6 +80,7 @@ void incflo::compute_rho_th (int lev, MultiFab& rho_th) const
     if (m_sim_cryo)
     {
         auto& ld = *m_leveldata[lev];
+        bool const vfrac = m_cryo_vfrac;
 #ifdef _OPENMP
 #pragma omp parallel if (Gpu::notInLaunchRegion())
 #endif
@@ -102,11 +88,19 @@ void incflo::compute_rho_th (int lev, MultiFab& rho_th) const
         {
             Box const& bx = mfi.tilebox();
             Array4<Real> const& rho_a = rho_th.array(mfi);
-            Array4<int const> const& ct = ld.cell_type.const_array(mfi);
-            ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
-            {
-                rho_a(i,j,k) = cryo_props::rho_mat(ct(i,j,k));
-            });
+            if (vfrac) {
+                auto const& vf = ld.cryo_vfrac.const_array(mfi);
+                ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+                {
+                    rho_a(i,j,k) = cryo_mix::rho_cell(vf(i,j,k,0), vf(i,j,k,1), int(vf(i,j,k,2)));
+                });
+            } else {
+                Array4<int const> const& ct = ld.cell_type.const_array(mfi);
+                ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+                {
+                    rho_a(i,j,k) = cryo_props::rho_mat(ct(i,j,k));
+                });
+            }
         }
         return;
     }

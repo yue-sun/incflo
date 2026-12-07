@@ -43,6 +43,9 @@ void incflo::MakeNewLevelFromCoarse (int lev,
 
     m_leveldata[lev] = std::move(new_leveldata);
     m_factory[lev] = std::move(new_fact);
+#ifdef INCFLO_SIM_CRYO
+    cryo_update_vfrac(lev, time, true);
+#endif
 
     m_diffusion_tensor_op.reset();
     m_diffusion_scalar_op.reset();
@@ -96,6 +99,9 @@ void incflo::RemakeLevel (int lev, Real time, const BoxArray& ba,
 
     m_leveldata[lev] = std::move(new_leveldata);
     m_factory[lev] = std::move(new_fact);
+#ifdef INCFLO_SIM_CRYO
+    cryo_update_vfrac(lev, time, true);
+#endif
 
     //make_mixedBC_mask(lev, ba, dm);
 

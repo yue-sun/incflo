@@ -1,6 +1,7 @@
 #include <incflo.H>
 #include <incflo_derive_K.H>
 #include <cryo/cryo_properties.H>
+#include <cryo/cryo_mix.H>
 
 using namespace amrex;
 
@@ -158,6 +159,12 @@ void incflo::compute_temperature_diff_coeff (Real /*time*/, Vector<MultiFab*> co
 
         auto& ct_mf = m_leveldata[lev]->cell_type;
         auto& T_mf  = m_leveldata[lev]->temperature;
+        Real const l_mu_T = m_mu_T;
+#ifdef INCFLO_SIM_CRYO
+        bool const vfrac = m_cryo_vfrac;
+#else
+        bool const vfrac = false;
+#endif
 
 #ifdef _OPENMP
 #pragma omp parallel if (Gpu::notInLaunchRegion())
@@ -166,32 +173,24 @@ void incflo::compute_temperature_diff_coeff (Real /*time*/, Vector<MultiFab*> co
         {
             Box const& bx = mfi.tilebox();
             Array4<Real>      const& eta = mf->array(mfi);
-            Array4<int const> const& ct  = ct_mf.const_array(mfi);
             Array4<Real const> const& T_a = T_mf.const_array(mfi);
 
-            ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
-            {
-                if (ct(i, j, k) == -2) { // thermocouple — temperature-dependent
-                    // lambda [W/(m·K)] -> simulation units
-                    eta(i, j, k) = Real(cryo_props::lam_typeK(T_a(i,j,k))) * cryo_props::conv_k;
-                } else if (ct(i, j, k) == -3) { // EM grid (gold) — temperature-dependent
-                    eta(i, j, k) = Real(cryo_grid::k_gold(T_a(i,j,k))) * cryo_props::conv_k;
-                } else if (ct(i, j, k) == -4) { // sapphire disk — temperature-dependent
-                    eta(i, j, k) = Real(cryo_grid::k_sap(T_a(i,j,k))) * cryo_props::conv_k;
-                } else if (ct(i, j, k) == -5) { // diamond disk — temperature-dependent
-                    eta(i, j, k) = Real(cryo_grid::k_dia(T_a(i,j,k))) * cryo_props::conv_k;
-                } else if (ct(i, j, k) == -6) { // debug sphere / plunger (gold)
-                    eta(i, j, k) = Real(cryo_grid::k_gold(T_a(i,j,k))) * cryo_props::conv_k;
-                } else if (ct(i, j, k) == -7) { // wiper solid (PTFE)
-                    eta(i, j, k) = cryo_props::k_wip;
-                } else if (ct(i, j, k) >= 0) { // sample (water) — temperature-dependent
-                    // lambda [W/(m·K)] -> simulation units (clamped to 0-100 C)
-                    eta(i, j, k) = Real(cryo_props::lam_water(T_a(i,j,k))) * cryo_props::conv_k;
-                } else if (ct(i, j, k) == -1) { // liquid ethane — temperature-dependent (NIST spline)
-                    // lambda [W/(m·K)] -> simulation units
-                    eta(i, j, k) = Real(cryo_props::lam_ethane(T_a(i,j,k))) * cryo_props::conv_k;
-                }
-            });
+            if (vfrac) {
+                // cut cells: the materials in series (cryo_mix.H)
+                auto const& vf = m_leveldata[lev]->cryo_vfrac.const_array(mfi);
+                ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+                {
+                    eta(i, j, k) = cryo_mix::k_cell(vf(i,j,k,0), vf(i,j,k,1), int(vf(i,j,k,2)),
+                                                    T_a(i,j,k), l_mu_T);
+                });
+            } else {
+                // by cell_type: splines in W/(m K) -> sim units (cryo_mix.H)
+                Array4<int const> const& ct = ct_mf.const_array(mfi);
+                ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+                {
+                    eta(i, j, k) = cryo_mix::k_mat(ct(i, j, k), T_a(i,j,k), l_mu_T);
+                });
+            }
         }
 
         smooth_temperature_property_at_interfaces(lev, *mf,

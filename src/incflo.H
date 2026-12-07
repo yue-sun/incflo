@@ -750,6 +750,9 @@ private:
         // cryoflo
         amrex::iMultiFab cell_type;
         amrex::iMultiFab cell_type_o;
+        // incflo.cryo_vfrac: per cell (phi_solid, phi_water, solid cell_type),
+        // the rest ethane; see cryo_update_vfrac and cryo_mix.H
+        amrex::MultiFab cryo_vfrac;
     };
 
     bool m_use_temperature = false;
@@ -810,6 +813,11 @@ private:
     // Optional sample layer (water thermal properties) coating the disk faces
     bool m_cryo_sample_layer = false;
     amrex::Real m_cryo_sample_layer_thickness = 0.;
+    // Thermal properties of cut cells from the volume fractions of their
+    // materials (incflo.cryo_vfrac), sub-sampled with nsub^3 points
+    bool m_cryo_vfrac = false;
+    int m_cryo_vfrac_nsub = 8;
+    amrex::Vector<amrex::Real> m_cryo_vfrac_time;   // stamp time of each level's fractions
     amrex::Vector<amrex::Real> m_cryo_plunge_vel;
     amrex::Vector<amrex::Real> m_cryo_plunge_time;
     amrex::Real m_cryo_temp_entry = 0.;

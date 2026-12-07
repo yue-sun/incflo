@@ -12,4 +12,5 @@ ifeq ($(SIM_CRYO),TRUE)
 	CEXE_headers += cryo_interp.H
 	CEXE_headers += cryo_grid.H
 	CEXE_headers += cryo_stamp.H
+	CEXE_headers += cryo_mix.H
 endif

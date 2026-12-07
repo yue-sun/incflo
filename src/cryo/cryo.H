@@ -83,6 +83,12 @@ void cryo_init();
 
 void cryo_update(amrex::Real time = amrex::Real(-1.0));
 
+// incflo.cryo_vfrac: the volume fractions of solid and water in every cell of
+// level lev, from the stamp at `time` (LevelData::cryo_vfrac). Called by
+// cryo_update, which skips a level already at `time`, and with force = true
+// wherever a level is made.
+void cryo_update_vfrac(int lev, amrex::Real time, bool force = false);
+
 // Host-side packing for the device stampers in cryo_stamp.H: resolve the
 // geometry preset (disk-table row, its z offset) and the time-only kinematics
 // once per update, so the per-cell path touches no incflo member.

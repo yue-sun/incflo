@@ -296,6 +296,9 @@ void incflo::MakeNewLevelFromScratch (int lev, Real time, const BoxArray& new_gr
 #endif
 
     }
+#ifdef INCFLO_SIM_CRYO
+    cryo_update_vfrac(lev, time, true);
+#endif
     //make_mixedBC_mask(lev, grids[lev], dmap[lev]);
 
 #ifdef AMREX_USE_EB

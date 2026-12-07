@@ -182,6 +182,18 @@ void incflo::ReadParameters ()
             pp.query("cryo_geometry", m_cryo_geometry);
             pp.query("cryo_sample_layer", m_cryo_sample_layer);
             pp.query("cryo_sample_layer_thickness", m_cryo_sample_layer_thickness);
+            pp.query("cryo_vfrac", m_cryo_vfrac);
+            pp.query("cryo_vfrac_nsub", m_cryo_vfrac_nsub);
+            if (m_cryo_vfrac) {
+                if (m_cryo_vfrac_nsub < 1) {
+                    amrex::Abort("incflo.cryo_vfrac_nsub must be at least 1");
+                }
+                int smooth_iters = 0;
+                pp.query("temp_iface_smooth_iters", smooth_iters);
+                if (smooth_iters > 0) {
+                    amrex::Abort("incflo.cryo_vfrac replaces the interface smoothing: set incflo.temp_iface_smooth_iters = 0");
+                }
+            }
             pp.query("dt_min", m_dt_min);
             // Plunging protocol: which kinematics drive every cryo geometry.
             cryo_read_plunge_protocol();
@@ -450,6 +462,10 @@ void incflo::ReadIOParameters()
     if ( pp.query("plt_cell_type", plt_var ) ) {
         Warning("amr.plt_* is depreciated. Please use amr.plotVariables");
         update_plotVars("cell_type", plt_var);
+    }
+    // vfrac_solid, vfrac_water of incflo.cryo_vfrac
+    if ( pp.query("plt_cryo_vfrac", plt_var ) ) {
+        update_plotVars("cryo_vfrac", plt_var);
     }
 #endif
 

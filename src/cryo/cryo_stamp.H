@@ -103,6 +103,7 @@ namespace cryo_stamp
         int flip = 0;                           // mirror local x before rotation
         amrex::Real scale = amrex::Real(1.0);   // multiplies voxel_size_mm
         int label = 1;                          // cell_type (1..n)
+        amrex::Real r_bound2 = amrex::Real(0.0);  // squared in-plane radius that holds every voxel
     };
 
     // Everything the per-cell sample stamp needs: the three device arrays plus
@@ -374,6 +375,7 @@ namespace cryo_stamp
             // local in-plane coords relative to the cell center
             Real lx = x - c.cx;
             Real lz = rz - c.cz;
+            if (lx * lx + lz * lz > c.r_bound2) { continue; }   // outside this cell's voxels
             // un-rotate by -angle about +y
             Real const ca = c.cos_neg_angle, sa = c.sin_neg_angle;
             Real lxr = ca * lx - sa * lz;
@@ -394,6 +396,29 @@ namespace cryo_stamp
                 return;                  // first match (placement order) wins
             }
         }
+    }
+
+    // The material at one point: presets, primitives and samples in the order
+    // cryo_update stamps them, starting from ethane; the velocities are
+    // discarded. Sub-samples cells for the volume fractions (cryo_update_vfrac).
+    AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+    int stamp_type (amrex::Real x, amrex::Real y, amrex::Real z, DiskParams const& p,
+                    Solid const* solids, int n_solids, amrex::Real time,
+                    SampleData const& sd) noexcept
+    {
+        int ct = -1;
+        amrex::Real vx = amrex::Real(0.0), vy = amrex::Real(0.0), vz = amrex::Real(0.0);
+        set_geom_velocity(x, y, z, vx, vy, vz, ct, p);
+        if (n_solids > 0)
+        {
+            apply_solids(x, y, z, vx, vy, vz, ct, solids, n_solids, time,
+                         p.velz_plunge, p.plunge_disp);
+        }
+        if (sd.host_valid)
+        {
+            apply_samples(x, y, z, vx, vy, vz, ct, p.velz_plunge, sd);
+        }
+        return ct;
     }
 
     // Per-cell thermal stamping hook. Intentionally a no-op today: cp(T)/k(T)

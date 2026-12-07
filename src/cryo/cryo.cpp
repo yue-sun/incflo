@@ -3,6 +3,8 @@
 #include <cryo_sample_experiment.H>
 #include <cryo_grid.H>
 
+#include <limits>
+
 using namespace amrex;
 
 #ifdef INCFLO_SIM_CRYO
@@ -118,6 +120,116 @@ void incflo::cryo_update(Real time)
 #endif
         }
     }
+
+    if (m_cryo_vfrac)
+    {
+        for (int lev = 0; lev <= finest_level; ++lev) { cryo_update_vfrac(lev, time); }
+    }
+#endif
+}
+
+// A cell whose 26 neighbors all have its material (by the stamp at their
+// centers) is that material only; every other cell is sub-sampled with nsub^3
+// points of the same stamp. The neighbors are stamped too, on a one-cell halo
+// around each box, so no ghost cells are needed.
+void incflo::cryo_update_vfrac(int lev, Real time, bool force)
+{
+    BL_PROFILE("incflo::cryo_update_vfrac");
+
+    if (!m_sim_cryo || !m_cryo_vfrac) { return; }
+
+    // The start-of-step stamp repeats the previous step's end time.
+    if (static_cast<int>(m_cryo_vfrac_time.size()) <= lev) {
+        m_cryo_vfrac_time.resize(lev + 1, std::numeric_limits<Real>::lowest());
+    }
+    if (!force && m_cryo_vfrac_time[lev] == time) { return; }
+    m_cryo_vfrac_time[lev] = time;
+
+#if (AMREX_SPACEDIM == 3)
+    Real velz_plunge, plunge_disp;
+    cryo_plunge_state(time, velz_plunge, plunge_disp);
+
+    cryo_stamp::DiskParams const disk = cryo_disk_params(velz_plunge, plunge_disp);
+    cryo_stamp::SampleData const samples = cryo_sample_data(m_cryo_geometry, plunge_disp);
+    cryo_stamp::Solid const* solids_p = m_cryo_solids_d.dataPtr();
+    int const n_solids = m_cryo_n_solids;
+    int const nsub = m_cryo_vfrac_nsub;
+    Real const inv_nsub3 = Real(1.0) / Real(nsub * nsub * nsub);
+
+    auto const& dx = geom[lev].CellSizeArray();
+    auto const& problo = geom[lev].ProbLoArray();
+    auto const& probhi = geom[lev].ProbHiArray();
+
+    MultiFab& vf = m_leveldata[lev]->cryo_vfrac;
+
+#ifdef _OPENMP
+#pragma omp parallel if (Gpu::notInLaunchRegion())
+#endif
+    for (MFIter mfi(vf); mfi.isValid(); ++mfi)   // whole boxes, so the halo is small
+    {
+        Box const bx = mfi.validbox();
+        Box const gbx = amrex::grow(bx, 1);
+        IArrayBox ct_fab(gbx, 1, The_Async_Arena());
+        Array4<int> const ct = ct_fab.array();
+        Array4<Real> const v = vf.array(mfi);
+
+        // cell centers as in cryo_update
+        ParallelFor(gbx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+        {
+            Real const x = (i + 0.5) * dx[0] - 0.5 * (probhi[0] - problo[0]);
+            Real const y = (j + 0.5) * dx[1] - 0.5 * (probhi[1] - problo[1]);
+            Real const z = (k + 0.5) * dx[2] - (probhi[2] - problo[2]);
+            ct(i,j,k) = cryo_stamp::stamp_type(x, y, z, disk, solids_p, n_solids, time, samples);
+        });
+
+        ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+        {
+            int const c = ct(i,j,k);
+            bool cut = false;
+            for (int kk = -1; kk <= 1; ++kk) {
+                for (int jj = -1; jj <= 1; ++jj) {
+                    for (int ii = -1; ii <= 1; ++ii) {
+                        if (ct(i+ii, j+jj, k+kk) != c) { cut = true; }
+                    }
+                }
+            }
+
+            if (!cut)
+            {
+                v(i,j,k,0) = (c <= -2) ? Real(1.0) : Real(0.0);
+                v(i,j,k,1) = (c >= 0) ? Real(1.0) : Real(0.0);
+                v(i,j,k,2) = (c <= -2) ? Real(c) : Real(-1.0);
+                return;
+            }
+
+            Real const x = (i + 0.5) * dx[0] - 0.5 * (probhi[0] - problo[0]);
+            Real const y = (j + 0.5) * dx[1] - 0.5 * (probhi[1] - problo[1]);
+            Real const z = (k + 0.5) * dx[2] - (probhi[2] - problo[2]);
+            int n_s = 0, n_w = 0, ct_s = -1;
+            for (int c3 = 0; c3 < nsub; ++c3) {
+                Real const zs = z + dx[2] * ((c3 + Real(0.5)) / nsub - Real(0.5));
+                for (int b = 0; b < nsub; ++b) {
+                    Real const ys = y + dx[1] * ((b + Real(0.5)) / nsub - Real(0.5));
+                    for (int a = 0; a < nsub; ++a) {
+                        Real const xs = x + dx[0] * ((a + Real(0.5)) / nsub - Real(0.5));
+                        int const t = cryo_stamp::stamp_type(xs, ys, zs, disk, solids_p,
+                                                             n_solids, time, samples);
+                        if (t >= 0) {
+                            ++n_w;
+                        } else if (t <= -2) {
+                            ++n_s;
+                            if (ct_s == -1) { ct_s = t; }
+                        }
+                    }
+                }
+            }
+            v(i,j,k,0) = Real(n_s) * inv_nsub3;
+            v(i,j,k,1) = Real(n_w) * inv_nsub3;
+            v(i,j,k,2) = Real(ct_s);
+        });
+    }
+#else
+    amrex::ignore_unused(lev, time);
 #endif
 }
 
