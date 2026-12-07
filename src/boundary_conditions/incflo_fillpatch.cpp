@@ -151,8 +151,9 @@ void incflo::fillpatch_cell_type (int lev, Real time, iMultiFab& cell_type, int 
                            refRatio(lev-1), mapper, bcrec, 0);
     }
 
+    AMREX_ASSERT(cell_type.nGrow() >= ng);
     for (MFIter mfi(cell_type_real, TilingIfNotGPU()); mfi.isValid(); ++mfi) {
-        Box const& bx = mfi.tilebox();
+        Box const& bx = mfi.growntilebox(ng);
         Array4<Real const> const& src = cell_type_real.const_array(mfi);
         Array4<int> const& dst = cell_type.array(mfi);
         ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
@@ -369,8 +370,9 @@ void incflo::fillcoarsepatch_cell_type (int lev, Real time, iMultiFab& cell_type
                                  cphysbc, 0, fphysbc, 0,
                                  refRatio(lev-1), mapper, bcrec, 0);
 
+    AMREX_ASSERT(cell_type.nGrow() >= ng);
     for (MFIter mfi(cell_type_real, TilingIfNotGPU()); mfi.isValid(); ++mfi) {
-        Box const& bx = mfi.tilebox();
+        Box const& bx = mfi.growntilebox(ng);
         Array4<Real const> const& src = cell_type_real.const_array(mfi);
         Array4<int> const& dst = cell_type.array(mfi);
         ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
