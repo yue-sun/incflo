@@ -44,9 +44,8 @@ Runs go on elbrus only for now, always inside tmux (or screen), with all output 
 
 ## 3. Production
 
-**Before sets 2-4: the water properties below 0 °C** (TODO.md, "Open: physics & models"). The
-samples and the layer still use liquid water held at its 0 °C values. Set 1 (thermocouples) does
-not depend on it.
+Water below 0 °C follows the vitrification path (supercooled liquid, then glass; no ice, no latent
+heat; `theory/water_vitreous.py`, 2026-12-07): build with that code before sets 2-4.
 
     ./launch_elbrus.sh set1
     ./launch_elbrus.sh set3_gold set4_wiper    # any sets or prefixes, run one after another
