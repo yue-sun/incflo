@@ -122,6 +122,7 @@ namespace cryo_stamp
         amrex::Real face_y = amrex::Real(0.0);
         amrex::Real radius = amrex::Real(0.0);
         amrex::Real zoff = amrex::Real(0.0);
+        amrex::Real xoff = amrex::Real(0.0);    // disk centre along x (DiskParams::xoff)
     };
 
     ///////////////////////////////////////////////////////////////////////////
@@ -139,8 +140,11 @@ namespace cryo_stamp
         amrex::Real zoff = amrex::Real(0.0);    // disk centre along z = init_z + plunge_disp
         int sample_layer = 0;                   // continuous +y-face sample layer on/off
         amrex::Real sample_layer_thickness = amrex::Real(0.0);
+        // plunge velocity and displacement, z and x components (incflo.cryo_plunge_angle)
         amrex::Real velz_plunge = amrex::Real(0.0);
         amrex::Real plunge_disp = amrex::Real(0.0);
+        amrex::Real velx_plunge = amrex::Real(0.0);
+        amrex::Real xoff = amrex::Real(0.0);    // disk / plunger centre along x = init_x + x displacement
         amrex::Real bead_radius = amrex::Real(0.0);    // thermocouple bead (geometry 10-12)
     };
 
@@ -164,9 +168,13 @@ namespace cryo_stamp
             // x-z plane, normal along y, plunged edge-on. The disk body and its
             // optional +y-face sample layer co-move, so share the plunge velocity.
             // See cryo_grid.H for the per-material table.
-            if (!cryo_grid::apply_disk(p.grid, x, y, z, p.zoff,
-                                       p.sample_layer, p.sample_layer_thickness,
-                                       cell_type_ijk, velx, vely, velz, p.velz_plunge))
+            if (cryo_grid::apply_disk(p.grid, x - p.xoff, y, z, p.zoff,
+                                      p.sample_layer, p.sample_layer_thickness,
+                                      cell_type_ijk, velx, vely, velz, p.velz_plunge))
+            {
+                velx = p.velx_plunge;
+            }
+            else
             {
                 cell_type_ijk = -1;
             }
@@ -176,11 +184,12 @@ namespace cryo_stamp
             // -1: debug sphere, static
             amrex::Real Rdebug = 0.2;
             amrex::Real zoff = -2. * Rdebug + p.plunge_disp;
-            amrex::Real geom_sphere = x * x + y * y + (z - zoff) * (z - zoff);
+            amrex::Real const xx = x - p.xoff;
+            amrex::Real geom_sphere = xx * xx + y * y + (z - zoff) * (z - zoff);
             if (geom_sphere < Rdebug * Rdebug)
             {
                 cell_type_ijk = -6;
-                velx = amrex::Real(0.0);
+                velx = p.velx_plunge;
                 vely = amrex::Real(0.0);
                 velz = p.velz_plunge;
             }
@@ -200,12 +209,13 @@ namespace cryo_stamp
             // Same kinematics as every other geometry: plunge_disp < 0 while
             // descending, so the bead centre sits at z = rtc1 + plunge_disp.
             amrex::Real const zz = z - rtc1 - p.plunge_disp;
-            amrex::Real const geometry = x * x + y * y + zz * zz;
+            amrex::Real const xx = x - p.xoff;
+            amrex::Real const geometry = xx * xx + y * y + zz * zz;
 
             if (geometry < rtc1 * rtc1)
             {
                 cell_type_ijk = -2;
-                velx = amrex::Real(0.0);
+                velx = p.velx_plunge;
                 vely = amrex::Real(0.0);
                 velz = p.velz_plunge;
             }
@@ -225,11 +235,13 @@ namespace cryo_stamp
                        amrex::Real& velx, amrex::Real& vely, amrex::Real& velz,
                        int& cell_type_ijk,
                        Solid const* solids, int n_solids, amrex::Real time,
-                       amrex::Real velz_plunge, amrex::Real plunge_disp) noexcept
+                       amrex::Real velz_plunge, amrex::Real plunge_disp,
+                       amrex::Real velx_plunge, amrex::Real xoff) noexcept
     {
         using amrex::Real;
 
         Real const zp = z - plunge_disp; // co-moving frame
+        Real const xp = x - xoff;
 
         for (int n = 0; n < n_solids; ++n)
         {
@@ -241,7 +253,7 @@ namespace cryo_stamp
                 // back to fluid. Velocity is left as-is, matching cells the moving
                 // solid vacates.
                 if (cell_type_ijk == -1) { continue; }
-                Real const rx = x;
+                Real const rx = xp;
                 Real const rz = zp - s.serr_zc;
                 if (rz >= Real(0.0)) { continue; }            // trailing half: untouched
                 Real const r2 = rx * rx + rz * rz;
@@ -262,7 +274,7 @@ namespace cryo_stamp
                 // Gear-rim: annular ring at the disk edge with teeth extruding in ±y.
                 // Base ring: r in [rim_r_inner, rim_r_outer], |y| < rim_base_hy.
                 // Teeth:     at tooth angular sectors, |y| < rim_base_hy + rim_tooth_h.
-                Real const rx = x;
+                Real const rx = xp;
                 Real const rz = zp - s.rim_zc;
                 Real const r2 = rx * rx + rz * rz;
                 if (r2 < s.rim_r_inner * s.rim_r_inner) { continue; }
@@ -282,7 +294,7 @@ namespace cryo_stamp
                     if (frac >= s.rim_duty) { continue; }    // gap sector: not a tooth
                 }
                 cell_type_ijk = s.material;
-                velx = Real(0.0);
+                velx = velx_plunge;
                 vely = Real(0.0);
                 velz = velz_plunge;
                 continue;
@@ -293,6 +305,7 @@ namespace cryo_stamp
             // co-moving frame z'; attach = lab uses the lab frame z with a zero
             // base velocity (the disk sweeps past the obstacle).
             Real const zf = (s.attach == 1) ? z : zp;
+            Real const xf = (s.attach == 1) ? x : xp;
             Real const vbase = (s.attach == 1) ? Real(0.0) : velz_plunge;
 
             Real offx = Real(0.0), offz = Real(0.0);
@@ -306,7 +319,7 @@ namespace cryo_stamp
                 else                 { offz = d; voscz = v; }
             }
 
-            Real px = x - (s.cx + offx);
+            Real px = xf - (s.cx + offx);
             Real const py = y - s.cy;
             Real pz = zf - (s.cz + offz);
 
@@ -338,7 +351,7 @@ namespace cryo_stamp
             if (inside)
             {
                 cell_type_ijk = s.material;
-                velx = voscx;
+                velx = (s.attach == 1) ? voscx : voscx + velx_plunge;
                 vely = Real(0.0);
                 velz = vbase + voscz;
             }
@@ -359,13 +372,14 @@ namespace cryo_stamp
     void apply_samples (amrex::Real x, amrex::Real y, amrex::Real z,
                         amrex::Real& velx, amrex::Real& vely, amrex::Real& velz,
                         int& cell_type_ijk, amrex::Real velz_plunge,
-                        SampleData const& sd) noexcept
+                        amrex::Real velx_plunge, SampleData const& sd) noexcept
     {
         using amrex::Real;
 
         // Off the disk footprint: nothing to host.
+        Real const rx = x - sd.xoff;
         Real const rz = z - sd.zoff;
-        if (x * x + rz * rz > sd.radius * sd.radius) { return; }
+        if (rx * rx + rz * rz > sd.radius * sd.radius) { return; }
         Real const ly = y - sd.face_y;
         if (ly < Real(0.0)) { return; }
 
@@ -377,14 +391,14 @@ namespace cryo_stamp
             {
                 // semi-spheroid: (r/a)^2 + (n/c)^2 <= 1 above the face
                 if (ly > c.sph_h) { continue; }
-                Real const lx = x - c.cx;
+                Real const lx = rx - c.cx;
                 Real const lz = rz - c.cz;
                 Real const r2 = lx * lx + lz * lz;
                 if (r2 > c.r_bound2) { continue; }
                 if (r2 * c.sph_inv_a2 + ly * ly * c.sph_inv_c2 <= Real(1.0))
                 {
                     cell_type_ijk = c.label;
-                    velx = Real(0.0);
+                    velx = velx_plunge;
                     vely = Real(0.0);
                     velz = velz_plunge;
                     return;
@@ -397,7 +411,7 @@ namespace cryo_stamp
             if (ly > Real(s.ny) * v) { continue; }      // above this cell's height
 
             // local in-plane coords relative to the cell center
-            Real lx = x - c.cx;
+            Real lx = rx - c.cx;
             Real lz = rz - c.cz;
             if (lx * lx + lz * lz > c.r_bound2) { continue; }   // outside this cell's voxels
             // un-rotate by -angle about +y
@@ -414,7 +428,7 @@ namespace cryo_stamp
             if (occupied(s, sd.occ, vi, vj, vk))
             {
                 cell_type_ijk = c.label;
-                velx = Real(0.0);
+                velx = velx_plunge;
                 vely = Real(0.0);
                 velz = velz_plunge;      // rigid, co-moves with the disk
                 return;                  // first match (placement order) wins
@@ -436,11 +450,11 @@ namespace cryo_stamp
         if (n_solids > 0)
         {
             apply_solids(x, y, z, vx, vy, vz, ct, solids, n_solids, time,
-                         p.velz_plunge, p.plunge_disp);
+                         p.velz_plunge, p.plunge_disp, p.velx_plunge, p.xoff);
         }
         if (sd.host_valid)
         {
-            apply_samples(x, y, z, vx, vy, vz, ct, p.velz_plunge, sd);
+            apply_samples(x, y, z, vx, vy, vz, ct, p.velz_plunge, p.velx_plunge, sd);
         }
         return ct;
     }

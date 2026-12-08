@@ -184,7 +184,7 @@ void incflo::cryo_upload_samples ()
     Gpu::streamSynchronize();
 }
 
-cryo_stamp::SampleData incflo::cryo_sample_data (int geometry, Real plunge_disp) const
+cryo_stamp::SampleData incflo::cryo_sample_data (int geometry, Real plunge_disp, Real xoff) const
 {
     cryo_stamp::SampleData sd;
     if (m_cryo_n_samples <= 0) { return sd; }   // host_valid stays false
@@ -200,6 +200,7 @@ cryo_stamp::SampleData incflo::cryo_sample_data (int geometry, Real plunge_disp)
     sd.face_y = face_y;
     sd.radius = radius;
     sd.zoff   = zoff;
+    sd.xoff   = xoff;
     return sd;
 }
 

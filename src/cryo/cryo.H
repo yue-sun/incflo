@@ -69,6 +69,8 @@ void cryo_read_grid();
 // geometry is not a disk.
 bool cryo_grid_geom(int geometry, cryo_grid::GridGeom& grid) const;
 
+// Velocity and displacement along the plunger axis (vertical unless
+// incflo.cryo_plunge_angle); cryo_disk_params projects them onto z and x.
 void cryo_plunge_state(amrex::Real time,
                        amrex::Real &velz_plunge,
                        amrex::Real &plunge_disp) const;
@@ -98,6 +100,10 @@ cryo_stamp::DiskParams cryo_disk_params(amrex::Real velz_plunge,
 // Parse + validate incflo.cryo_plunge_protocol (and, for sim_inputs, the
 // cryo_plunge_vel / cryo_plunge_time table it needs).
 void cryo_read_plunge_protocol();
+
+// Entry temperature at `time`: the constant incflo.cryo_temp_entry, or the
+// table cryo_temp_entry_time / _value, linear between points and held beyond.
+[[nodiscard]] amrex::Real cryo_temp_entry_at (amrex::Real time) const;
 
 // incflo.cryo_temp_top_bc = dirichlet: T_entry on zhi above solid columns
 [[nodiscard]] bool cryo_temp_top_dirichlet () const noexcept { return m_sim_cryo && m_cryo_temp_top_dirichlet; }

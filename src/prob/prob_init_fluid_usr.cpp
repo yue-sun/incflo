@@ -27,7 +27,7 @@ void incflo::init_cryo_plunging (amrex::Box const& vbx, amrex::Box const& /*gbx*
     cryo_stamp::DiskParams const disk = cryo_disk_params(velz_plunge, plunge_disp);
     Real const l_time = m_cur_time;
     Real const temp_eth = m_cryo_temp_eth;
-    Real const temp_entry = m_cryo_temp_entry;
+    Real const temp_entry = cryo_temp_entry_at(m_cur_time);
     amrex::ignore_unused(temp_entry);
 #endif
 

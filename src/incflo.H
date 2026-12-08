@@ -821,9 +821,20 @@ private:
     amrex::Vector<amrex::Real> m_cryo_plunge_vel;
     amrex::Vector<amrex::Real> m_cryo_plunge_time;
     amrex::Real m_cryo_temp_entry = 0.;
+    // Optional T_entry(t) [K] against time [ms] (incflo.cryo_temp_entry_time /
+    // _value), linear between points, held beyond them; replaces the constant
+    amrex::Vector<amrex::Real> m_cryo_temp_entry_time;
+    amrex::Vector<amrex::Real> m_cryo_temp_entry_value;
+    amrex::Real m_cryo_temp_entry_now = 0.;  // T_entry at the last stamp (cryo_update)
     bool m_cryo_temp_top_dirichlet = false;  // incflo.cryo_temp_top_bc: pin (false) | dirichlet (true)
     amrex::Real m_cryo_temp_eth = 0.;
     amrex::Real m_cryo_disk_init_z = -1.;  // initial disk center z offset; -1 = use default (disk radius)
+    amrex::Real m_cryo_disk_init_x = 0.;   // initial disk center x [mm]
+    // Plunger axis from the vertical, toward +x in the disk plane [deg]: an
+    // oblique plunge, the disk still edge-on to its motion
+    amrex::Real m_cryo_plunge_angle = 0.;
+    amrex::Real m_cryo_plunge_cos = 1.;
+    amrex::Real m_cryo_plunge_sin = 0.;
     amrex::Real m_cryo_tc_bead_diameter = -1.;  // thermocouple bead diameter [mm] (geometry 10-12); -1 = preset of the geometry
     amrex::Real m_cryo_tc_contact_time = 0.;    // liquid contact on the tc_experiment trajectory [ms after its t = 0]
 

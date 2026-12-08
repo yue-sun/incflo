@@ -329,7 +329,7 @@ void incflo::write_temperature_stats()
         }
         else
         {
-            avg = mn = mx = m_cryo_temp_entry; // not yet in cryogen
+            avg = mn = mx = m_cryo_temp_entry_now; // not yet in cryogen
         }
         ofs << m_nstep << ' ' << m_cur_time << ' ' << code << ' '
             << static_cast<long long>(ncell[idx] + Real(0.5)) << ' '

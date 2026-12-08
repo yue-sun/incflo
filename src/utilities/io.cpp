@@ -181,6 +181,9 @@ void incflo::ReadCheckpointFile()
     // Current time
     is >> m_cur_time;
     GotoNextLine(is);
+#ifdef INCFLO_SIM_CRYO
+    m_cryo_temp_entry_now = cryo_temp_entry_at(m_cur_time);
+#endif
 
     // Time step size
     is >> m_dt;

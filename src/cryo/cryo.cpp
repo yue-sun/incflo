@@ -3,6 +3,7 @@
 #include <cryo_sample_experiment.H>
 #include <cryo_grid.H>
 
+#include <algorithm>
 #include <limits>
 
 using namespace amrex;
@@ -37,10 +38,11 @@ void incflo::cryo_update(Real time)
     cryo_plunge_state(time, velz_plunge, plunge_disp);
 
     cryo_stamp::DiskParams const disk = cryo_disk_params(velz_plunge, plunge_disp);
-    cryo_stamp::SampleData const samples = cryo_sample_data(m_cryo_geometry, plunge_disp);
+    cryo_stamp::SampleData const samples = cryo_sample_data(m_cryo_geometry, disk.plunge_disp, disk.xoff);
     cryo_stamp::Solid const* solids_p = m_cryo_solids_d.dataPtr();
     int const n_solids = m_cryo_n_solids;
-    Real const temp_entry = m_cryo_temp_entry;
+    Real const temp_entry = cryo_temp_entry_at(time);
+    m_cryo_temp_entry_now = temp_entry;   // the BCs and ghost fills until the next stamp
     bool const temp_top_pin = !m_cryo_temp_top_dirichlet;
 
     for (int lev = 0; lev <= finest_level; ++lev)
@@ -80,13 +82,15 @@ void incflo::cryo_update(Real time)
                                 cryo_stamp::apply_solids(x, y, z, velx, vely, velz,
                                                          cell_type_ijk, solids_p, n_solids,
                                                          time, disk.velz_plunge,
-                                                         disk.plunge_disp);
+                                                         disk.plunge_disp,
+                                                         disk.velx_plunge, disk.xoff);
                             }
                             // Discrete biological samples on the disk face
                             if (samples.host_valid)
                             {
                                 cryo_stamp::apply_samples(x, y, z, velx, vely, velz,
                                                           cell_type_ijk, disk.velz_plunge,
+                                                          disk.velx_plunge,
                                                           samples);
                             }
                             // Set thermal properties (no-op hook) and the top
@@ -150,7 +154,7 @@ void incflo::cryo_update_vfrac(int lev, Real time, bool force)
     cryo_plunge_state(time, velz_plunge, plunge_disp);
 
     cryo_stamp::DiskParams const disk = cryo_disk_params(velz_plunge, plunge_disp);
-    cryo_stamp::SampleData const samples = cryo_sample_data(m_cryo_geometry, plunge_disp);
+    cryo_stamp::SampleData const samples = cryo_sample_data(m_cryo_geometry, disk.plunge_disp, disk.xoff);
     cryo_stamp::Solid const* solids_p = m_cryo_solids_d.dataPtr();
     int const n_solids = m_cryo_n_solids;
     int const nsub = m_cryo_vfrac_nsub;
@@ -233,6 +237,19 @@ void incflo::cryo_update_vfrac(int lev, Real time, bool force)
 #endif
 }
 
+Real incflo::cryo_temp_entry_at (Real time) const
+{
+    auto const& tt = m_cryo_temp_entry_time;
+    auto const& vv = m_cryo_temp_entry_value;
+    int const n = static_cast<int>(tt.size());
+    if (n == 0) { return m_cryo_temp_entry; }
+    if (time <= tt[0]) { return vv[0]; }
+    if (time >= tt[n-1]) { return vv[n-1]; }
+    int const i = static_cast<int>(std::upper_bound(tt.begin(), tt.end(), time) - tt.begin()) - 1;
+    Real const w = (time - tt[i]) / (tt[i+1] - tt[i]);
+    return vv[i] + w * (vv[i+1] - vv[i]);
+}
+
 std::unique_ptr<iMultiFab> incflo::make_cryo_temperature_BC_MF (int lev)
 {
     // nghost_state() ghosts: HydroBC::getBC returns int_dir where the stencil reaches past the BC array
@@ -281,7 +298,7 @@ Vector<MultiFab> incflo::make_cryo_temperature_robinBC_MFs (int lev)
 
     Box const top = adjCellHi(geom[lev].Domain(), 2);
     int const ktop = geom[lev].Domain().bigEnd(2);
-    Real const temp_entry = m_cryo_temp_entry;
+    Real const temp_entry = m_cryo_temp_entry_now;
     iMultiFab const& ct_mf = m_leveldata[lev]->cell_type;
 
     for (MFIter mfi(robin[0]); mfi.isValid(); ++mfi)
@@ -310,7 +327,7 @@ void incflo::cryo_set_temperature_top_ghost (int lev, MultiFab& temperature)
     if (!amrex::isMFIterSafe(temperature, ct_mf)) { return; }  // regrid fills into a new BoxArray
 
     int const ktop = geom[lev].Domain().bigEnd(2);
-    Real const temp_entry = m_cryo_temp_entry;
+    Real const temp_entry = m_cryo_temp_entry_now;
 
     for (MFIter mfi(temperature); mfi.isValid(); ++mfi)
     {
@@ -464,8 +481,18 @@ cryo_stamp::DiskParams incflo::cryo_disk_params (Real velz_plunge, Real plunge_d
     p.geometry = m_cryo_geometry;
     p.sample_layer = m_cryo_sample_layer ? 1 : 0;
     p.sample_layer_thickness = m_cryo_sample_layer_thickness;
-    p.velz_plunge = velz_plunge;
-    p.plunge_disp = plunge_disp;
+    // The protocol moves the plunger along its axis, tilted by cryo_plunge_angle
+    // from the vertical toward +x in the disk plane.
+    if (m_cryo_plunge_angle == Real(0.0)) {
+        p.velz_plunge = velz_plunge;
+        p.plunge_disp = plunge_disp;
+        p.xoff = m_cryo_disk_init_x;
+    } else {
+        p.velz_plunge = velz_plunge * m_cryo_plunge_cos;
+        p.plunge_disp = plunge_disp * m_cryo_plunge_cos;
+        p.velx_plunge = -velz_plunge * m_cryo_plunge_sin;
+        p.xoff = m_cryo_disk_init_x - plunge_disp * m_cryo_plunge_sin;
+    }
 
     if (m_cryo_geometry == 10 || m_cryo_geometry == 11 || m_cryo_geometry == 12)
     {
@@ -481,7 +508,7 @@ cryo_stamp::DiskParams incflo::cryo_disk_params (Real velz_plunge, Real plunge_d
     {
         Real const init_z = (m_cryo_disk_init_z >= Real(0.0)) ? m_cryo_disk_init_z
                                                              : p.grid.radius;
-        p.zoff = init_z + plunge_disp;
+        p.zoff = init_z + p.plunge_disp;
     }
     return p;
 }

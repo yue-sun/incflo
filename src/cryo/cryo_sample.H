@@ -55,6 +55,7 @@ bool cryo_sample_grid (int geometry, amrex::Real plunge_disp,
 // Device-array pointers + host disk geometry, packed once per cryo_update.
 // host_valid is false when this geometry hosts no samples (nothing to stamp).
 cryo_stamp::SampleData cryo_sample_data (int geometry,
-                                         amrex::Real plunge_disp) const;
+                                         amrex::Real plunge_disp,
+                                         amrex::Real xoff) const;
 
 #endif

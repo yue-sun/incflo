@@ -198,6 +198,22 @@ void incflo::ReadParameters ()
             // Plunging protocol: which kinematics drive every cryo geometry.
             cryo_read_plunge_protocol();
             pp.query("cryo_temp_entry", m_cryo_temp_entry);
+            pp.queryarr("cryo_temp_entry_time", m_cryo_temp_entry_time);
+            pp.queryarr("cryo_temp_entry_value", m_cryo_temp_entry_value);
+            if (!m_cryo_temp_entry_time.empty() || !m_cryo_temp_entry_value.empty()) {
+                if (pp.contains("cryo_temp_entry")) {
+                    amrex::Abort("give either incflo.cryo_temp_entry or the table incflo.cryo_temp_entry_time / _value, not both");
+                }
+                if (m_cryo_temp_entry_time.size() != m_cryo_temp_entry_value.size()) {
+                    amrex::Abort("incflo.cryo_temp_entry_time and _value must have the same number of entries");
+                }
+                for (int n = 1; n < static_cast<int>(m_cryo_temp_entry_time.size()); ++n) {
+                    if (!(m_cryo_temp_entry_time[n] > m_cryo_temp_entry_time[n-1])) {
+                        amrex::Abort("incflo.cryo_temp_entry_time must increase");
+                    }
+                }
+            }
+            m_cryo_temp_entry_now = cryo_temp_entry_at(m_cur_time);
             std::string temp_top_bc = "pin";
             pp.query("cryo_temp_top_bc", temp_top_bc);
             if (temp_top_bc == "dirichlet") {
@@ -210,6 +226,15 @@ void incflo::ReadParameters ()
             }
             pp.query("cryo_temp_eth", m_cryo_temp_eth);
             pp.query("cryo_disk_init_z", m_cryo_disk_init_z);
+            pp.query("cryo_disk_init_x", m_cryo_disk_init_x);
+            pp.query("cryo_plunge_angle", m_cryo_plunge_angle);
+            if (std::abs(m_cryo_plunge_angle) >= Real(90.0)) {
+                amrex::Abort("incflo.cryo_plunge_angle must lie between -90 and 90 degrees");
+            }
+            if (m_cryo_plunge_angle != Real(0.0)) {
+                m_cryo_plunge_cos = std::cos(m_cryo_plunge_angle * Real(M_PI / 180.0));
+                m_cryo_plunge_sin = std::sin(m_cryo_plunge_angle * Real(M_PI / 180.0));
+            }
             pp.query("cryo_tc_bead_diameter", m_cryo_tc_bead_diameter);
             if (m_cryo_tc_bead_diameter > 0. && (m_cryo_geometry < 10 || m_cryo_geometry > 12)) {
                 amrex::Abort("incflo.cryo_tc_bead_diameter is set, but cryo_geometry is not a thermocouple (10, 11, 12)");
