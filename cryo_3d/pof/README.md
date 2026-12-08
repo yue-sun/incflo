@@ -37,7 +37,7 @@ Runs go on elbrus only for now, always inside tmux (or screen), with all output 
 
 | Case | Look at |
 |---|---|
-| `check_res_L6/L7/L8` | Set 2 at 0-2 ms: sample temperatures (stats), the boundary layer (`results/pof/face_stats.py`). L6 close to L7 makes the sweeps 4-8x cheaper. `summary.txt` gives the mean advective Courant number and the forcing share of dt (`incflo.print_dt_terms`) |
+| `check_res_L6/L7/L8` | Set 2 at 0-2 ms (L8: 0-1 ms): sample temperatures (stats), the boundary layer (`results/pof/face_stats.py`). L6 close to L7 makes the sweeps 4-8x cheaper. `summary.txt` gives the mean advective Courant number and the forcing share of dt (`incflo.print_dt_terms`) |
 | `check_forcing_L8` | The L8 case that blew down under the pin, with `godunov_include_diff_in_forcing = false`: stable to 0.5 ms supports the hypothesis (TODO.md) |
 | `check_symmetry_full/half` | The half domain in the cup: temperature and velocity in x > 0 should agree (in the box: 0.15 K, 0.1 % of U) |
 | `check_facek` (two runs) | Mean temperature of the layer (cell_type 0) with harmonic vs arithmetic face k |

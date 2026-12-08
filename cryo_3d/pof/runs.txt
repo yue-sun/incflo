@@ -1,7 +1,7 @@
 # Queue of the PoF results runs, in order (run_pof_queue.sh reads the first column)
 check_res_L6                 # resolution check: set 2 at max_level 6, 0-2 ms; prints the dt terms
 check_res_L7                 # resolution check: set 2 at max_level 7, 0-2 ms; prints the dt terms
-check_res_L8                 # resolution check: set 2 at max_level 8, 0-2 ms; prints the dt terms
+check_res_L8                 # resolution check: set 2 at max_level 8, 0-1 ms; prints the dt terms
 check_forcing_L8             # Godunov forcing test: the L8 case that blew down under the pin (prod_run_cup_L8), with the diffusion term left out of the predictor forcing; stable to 0.5 ms supports the hypothesis
 check_symmetry_full          # half vs full domain in the cup (EB): set 3 gold at 1 m/s, 0-0.5 ms
 check_symmetry_half          # half vs full domain in the cup (EB): set 3 gold at 1 m/s, 0-0.5 ms

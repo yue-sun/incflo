@@ -75,9 +75,9 @@ def set2_keys(stop):
 
 
 # ---- checks before production -------------------------------------------------------
-for L, extra in (("L6", {"amr.max_level": "6"}), ("L7", {}), ("L8", L8)):
-    case(f"check_res_{L}", {**set2_keys(2.0), **extra, "incflo.print_dt_terms": "1"},
-         f"resolution check: set 2 at max_level {L[1]}, 0-2 ms; prints the dt terms")
+for L, extra, stop in (("L6", {"amr.max_level": "6"}, 2.0), ("L7", {}, 2.0), ("L8", L8, 1.0)):
+    case(f"check_res_{L}", {**set2_keys(stop), **extra, "incflo.print_dt_terms": "1"},
+         f"resolution check: set 2 at max_level {L[1]}, 0-{stop:g} ms; prints the dt terms")
 case("check_forcing_L8", {"stop_time": "0.5", "incflo.godunov_include_diff_in_forcing": "false",
                           "incflo.cryo_grid_file": '"@REPO@/data/grids/grid_Au_carbon_realAu300QuantifoilR14_v260930.hmap"',
                           "incflo.cryo_sample_place": '"@REPO@/data/samples/cells.samples_mixed3"'},
