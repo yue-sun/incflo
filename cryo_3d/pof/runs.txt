@@ -1,0 +1,38 @@
+# Queue of the PoF results runs, in order (run_pof_queue.sh reads the first column)
+check_res_L6                 # resolution check: set 2 at max_level 6, 0-2 ms; prints the dt terms
+check_res_L7                 # resolution check: set 2 at max_level 7, 0-2 ms; prints the dt terms
+check_res_L8                 # resolution check: set 2 at max_level 8, 0-2 ms; prints the dt terms
+check_forcing_L8             # Godunov forcing test: the L8 case that blew down under the pin (prod_run_cup_L8), with the diffusion term left out of the predictor forcing; stable to 0.5 ms supports the hypothesis
+check_symmetry_full          # half vs full domain in the cup (EB): set 3 gold at 1 m/s, 0-0.5 ms
+check_symmetry_half          # half vs full domain in the cup (EB): set 3 gold at 1 m/s, 0-0.5 ms
+check_facek                  # face-averaged k: set 3 gold at 1 m/s, 0-2 ms, half domain without the cup, with the box build (harmonic) and the EB build (arithmetic); check_face_k.sh runs both
+set1_tc1                     # set 1: inputs.cryo_tc1_cup unchanged, with volume fractions
+set1_tc2                     # set 1: inputs.cryo_tc2_cup unchanged, with volume fractions
+set1_tc3                     # set 1: inputs.cryo_tc3_cup unchanged, with volume fractions
+set2_gold_spheroids          # set 2: 240 semi-spheroids (A, B, C) on the measured gold grid, measured plunge
+set3_gold_U100               # set 3: gold, 10 um layer, 1.0 m/s to 7 mm, then at rest
+set3_gold_U050               # set 3: gold, 10 um layer, 0.5 m/s to 7 mm, then at rest
+set3_gold_U200               # set 3: gold, 10 um layer, 2.0 m/s to 7 mm, then at rest
+set3_sapphire_U100           # set 3: sapphire, 10 um layer, 1.0 m/s to 7 mm, then at rest
+set3_sapphire_U050           # set 3: sapphire, 10 um layer, 0.5 m/s to 7 mm, then at rest
+set3_sapphire_U200           # set 3: sapphire, 10 um layer, 2.0 m/s to 7 mm, then at rest
+set3_diamond_U100            # set 3: diamond, 10 um layer, 1.0 m/s to 7 mm, then at rest
+set3_diamond_U050            # set 3: diamond, 10 um layer, 0.5 m/s to 7 mm, then at rest
+set3_diamond_U200            # set 3: diamond, 10 um layer, 2.0 m/s to 7 mm, then at rest
+set3_gold_U100_t020          # set 3: gold, 20 um layer, 1 m/s to 7 mm
+set3_gold_U100_t040          # set 3: gold, 40 um layer, 1 m/s to 7 mm
+set3_gold_speedup            # set 3, varying speed: 0.5 m/s to 3.5 mm, then 2 m/s to 7 mm
+set3_gold_slowdown           # set 3, varying speed: 2 m/s to 3.5 mm, then 0.5 m/s to 7 mm
+set3_gold_reversal           # set 3, varying speed: 1 m/s to 7 mm, up 2 mm, down 2 mm
+set3_gold_oscillation        # set 3, varying speed: 1 m/s to 6 mm, then three 1 mm strokes up and down
+set4_wiper_d1                # set 4 wipers: lab bars every 1 mm (tau = 1 ms at 1 m/s), ~95 um over the layer
+set4_wiper_d2                # set 4 wipers: lab bars every 2 mm (tau = 2 ms at 1 m/s), ~95 um over the layer
+set4_wiper_d4                # set 4 wipers: lab bars every 4 mm (tau = 4 ms at 1 m/s), ~95 um over the layer
+set4_serr_010                # set 4 serrated: 24 notches 100 um deep on the leading arc; full domain (the teeth are not mirror-symmetric)
+set4_serr_025                # set 4 serrated: 24 notches 250 um deep on the leading arc; full domain (the teeth are not mirror-symmetric)
+set4_vane_a30                # set 4 turbulator, PROVISIONAL until our own design: a vane pair (mirror) at 30 deg, over the lower face
+set4_vane_a45                # set 4 turbulator, PROVISIONAL until our own design: a vane pair (mirror) at 45 deg, over the lower face
+set4_vane_a60                # set 4 turbulator, PROVISIONAL until our own design: a vane pair (mirror) at 60 deg, over the lower face
+set4_vane_a90                # set 4 turbulator, PROVISIONAL until our own design: a vane pair (mirror) at 90 deg, over the lower face
+set4_oblique_a20             # set 4 oblique plunge: 20 deg in the grid plane, 1 m/s along the axis to 7 mm deep; full domain
+set4_oblique_a45             # set 4 oblique plunge: 45 deg in the grid plane, 1 m/s along the axis to 7 mm deep; full domain

@@ -441,6 +441,7 @@ private:
 
     // Options to control time stepping
     amrex::Real m_cfl = amrex::Real(0.5);
+    bool m_print_dt_terms = false;   // incflo.print_dt_terms: print the terms of dt each step
     amrex::Real m_thermal_cfl = amrex::Real(0.0);
     amrex::Real m_fixed_dt = amrex::Real(-1.);
     amrex::Real m_init_shrink = amrex::Real(0.1);

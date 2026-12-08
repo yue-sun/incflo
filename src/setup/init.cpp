@@ -42,6 +42,7 @@ void incflo::ReadParameters ()
 
         pp.query("fixed_dt", m_fixed_dt);
         pp.query("cfl", m_cfl);
+        pp.query("print_dt_terms", m_print_dt_terms);
         pp.query("thermal_cfl", m_thermal_cfl);
 
         if (m_thermal_cfl < 0.0) {

@@ -258,6 +258,13 @@ void incflo::ComputeDt(int initialization, bool explicit_diffusion)
 
     // Combined CFL conditioner
     Real comb_cfl = cd_cfl + std::sqrt(cd_cfl * cd_cfl + Real(4.0) * forc_cfl);
+    if (m_print_dt_terms && comb_cfl > Real(0.0)) {
+        // dt = 2 cfl / comb_cfl before the thermal, plot-time and growth limits
+        Real const dt_c = Real(2.0) * m_cfl / comb_cfl;
+        amrex::Print() << "dt terms: conv_cfl " << conv_cfl << "  forc_cfl " << forc_cfl
+                       << "  advective Courant " << conv_cfl * dt_c
+                       << "  forcing share " << Real(4.0) * forc_cfl / (comb_cfl * comb_cfl) << "\n";
+    }
 
     // Update dt
     Real dt_new;

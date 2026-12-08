@@ -70,3 +70,5 @@ cryo*/*
 !cryo*/GNUmakefile
 !cryo*/inputs.*
 !cryo*/*.sh
+!cryo*/pof/
+cryo*/pof/runs/
