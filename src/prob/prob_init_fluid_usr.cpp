@@ -33,9 +33,10 @@ void incflo::init_cryo_plunging (amrex::Box const& vbx, amrex::Box const& /*gbx*
 
     amrex::ParallelFor(vbx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
     {
-        Real x = (i+0.5)*dx[0] - 0.5*(probhi[0] - problo[0]);
-        Real y = (j+0.5)*dx[1] - 0.5*(probhi[1] - problo[1]);
-        Real z = (k+0.5)*dx[2] -     (probhi[2] - problo[2]);
+        // lab coordinates; + 0 for a domain centered in x, y with its top at z = 0
+        Real x = (i+0.5)*dx[0] - 0.5*(probhi[0] - problo[0]) + 0.5*(problo[0] + probhi[0]);
+        Real y = (j+0.5)*dx[1] - 0.5*(probhi[1] - problo[1]) + 0.5*(problo[1] + probhi[1]);
+        Real z = (k+0.5)*dx[2] -     (probhi[2] - problo[2]) + probhi[2];
 
         Real &velx = vel(i,j,k,0);
         Real &vely = vel(i,j,k,1);

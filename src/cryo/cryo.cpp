@@ -62,9 +62,10 @@ void incflo::cryo_update(Real time)
 
             ParallelFor(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
                         {
-                            Real x = (i + 0.5) * dx[0] - 0.5 * (probhi[0] - problo[0]);
-                            Real y = (j + 0.5) * dx[1] - 0.5 * (probhi[1] - problo[1]);
-                            Real z = (k + 0.5) * dx[2] - (probhi[2] - problo[2]);
+                            // lab coordinates (+ 0 for a domain centered in x, y, top at z = 0)
+                            Real x = (i + 0.5) * dx[0] - 0.5 * (probhi[0] - problo[0]) + 0.5 * (problo[0] + probhi[0]);
+                            Real y = (j + 0.5) * dx[1] - 0.5 * (probhi[1] - problo[1]) + 0.5 * (problo[1] + probhi[1]);
+                            Real z = (k + 0.5) * dx[2] - (probhi[2] - problo[2]) + probhi[2];
 
                             int &cell_type_ijk = cell_type(i, j, k);
                             Real &velx = vel(i, j, k, 0);
@@ -180,9 +181,9 @@ void incflo::cryo_update_vfrac(int lev, Real time, bool force)
         // cell centers as in cryo_update
         ParallelFor(gbx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
         {
-            Real const x = (i + 0.5) * dx[0] - 0.5 * (probhi[0] - problo[0]);
-            Real const y = (j + 0.5) * dx[1] - 0.5 * (probhi[1] - problo[1]);
-            Real const z = (k + 0.5) * dx[2] - (probhi[2] - problo[2]);
+            Real const x = (i + 0.5) * dx[0] - 0.5 * (probhi[0] - problo[0]) + 0.5 * (problo[0] + probhi[0]);
+            Real const y = (j + 0.5) * dx[1] - 0.5 * (probhi[1] - problo[1]) + 0.5 * (problo[1] + probhi[1]);
+            Real const z = (k + 0.5) * dx[2] - (probhi[2] - problo[2]) + probhi[2];
             ct(i,j,k) = cryo_stamp::stamp_type(x, y, z, disk, solids_p, n_solids, time, samples);
         });
 
@@ -206,9 +207,9 @@ void incflo::cryo_update_vfrac(int lev, Real time, bool force)
                 return;
             }
 
-            Real const x = (i + 0.5) * dx[0] - 0.5 * (probhi[0] - problo[0]);
-            Real const y = (j + 0.5) * dx[1] - 0.5 * (probhi[1] - problo[1]);
-            Real const z = (k + 0.5) * dx[2] - (probhi[2] - problo[2]);
+            Real const x = (i + 0.5) * dx[0] - 0.5 * (probhi[0] - problo[0]) + 0.5 * (problo[0] + probhi[0]);
+            Real const y = (j + 0.5) * dx[1] - 0.5 * (probhi[1] - problo[1]) + 0.5 * (problo[1] + probhi[1]);
+            Real const z = (k + 0.5) * dx[2] - (probhi[2] - problo[2]) + probhi[2];
             int n_s = 0, n_w = 0, ct_s = -1;
             for (int c3 = 0; c3 < nsub; ++c3) {
                 Real const zs = z + dx[2] * ((c3 + Real(0.5)) / nsub - Real(0.5));

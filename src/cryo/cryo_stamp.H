@@ -122,7 +122,7 @@ namespace cryo_stamp
         amrex::Real face_y = amrex::Real(0.0);
         amrex::Real radius = amrex::Real(0.0);
         amrex::Real zoff = amrex::Real(0.0);
-        amrex::Real xoff = amrex::Real(0.0);    // disk centre along x (DiskParams::xoff)
+        amrex::Real xoff = amrex::Real(0.0);    // disk center along x (DiskParams::xoff)
     };
 
     ///////////////////////////////////////////////////////////////////////////
@@ -144,7 +144,7 @@ namespace cryo_stamp
         amrex::Real velz_plunge = amrex::Real(0.0);
         amrex::Real plunge_disp = amrex::Real(0.0);
         amrex::Real velx_plunge = amrex::Real(0.0);
-        amrex::Real xoff = amrex::Real(0.0);    // disk / plunger centre along x = init_x + x displacement
+        amrex::Real xoff = amrex::Real(0.0);    // disk / plunger center along x = init_x + x displacement
         amrex::Real bead_radius = amrex::Real(0.0);    // thermocouple bead (geometry 10-12)
     };
 
