@@ -6,7 +6,6 @@ theory/entry_temperature.py. Mirror-symmetric runs use the half domain x >= 0, s
 
     cd incflo/cryo_3d/pof && ../../../.venv/bin/python make_inputs.py
 """
-import math
 import sys
 from pathlib import Path
 
@@ -63,10 +62,13 @@ def profile(segments):
 
 
 CASES = []                                                              # (name, base, keys, note)
+DROP = {}                                                               # name -> keys of the base to comment out
 
 
-def case(name, keys, note, base=BASE):
+def case(name, keys, note, base=BASE, drop=()):
     CASES.append((name, base, keys, note))
+    if drop:
+        DROP[name] = set(drop)
 
 
 def set2_keys(stop):
@@ -75,7 +77,7 @@ def set2_keys(stop):
 
 
 # ---- checks before production -------------------------------------------------------
-for L, extra, stop in (("L6", {"amr.max_level": "6"}, 2.0), ("L7", {}, 2.0), ("L8", L8, 1.0)):
+for L, extra, stop in (("L6", {"amr.max_level": "6"}, 1.0), ("L7", {}, 1.0), ("L8", L8, 1.0)):
     case(f"check_res_{L}", {**set2_keys(stop), **extra, "incflo.print_dt_terms": "1"},
          f"resolution check: set 2 at max_level {L[1]}, 0-{stop:g} ms; prints the dt terms")
 case("check_forcing_L8", {"stop_time": "0.5", "incflo.godunov_include_diff_in_forcing": "false",
@@ -90,20 +92,57 @@ for half in (False, True):
           "incflo.cryo_temp_entry": "%g" % t_entry_const("gold", 1.0), **(HALF if half else {})},
          "half vs full domain in the cup (EB): set 3 gold at 1 m/s, 0-0.5 ms")
 
+disk_keys = {k: v for k, v in set2_keys(1.0).items() if k != "incflo.cryo_grid_file"}
+for L, extra in (("L6", {"amr.max_level": "6"}), ("L7", {})):
+    case(f"check_disk_{L}", {**disk_keys, "incflo.cryo_geometry": "7", **extra},
+         f"resolution check without the mesh: check_res_{L} on a solid gold disk of the grid's thickness (geometry 7)")
+    case(f"check_thick_{L}", {**disk_keys, "incflo.cryo_geometry": "8", **extra},
+         f"check_disk_{L} with the disk 4x thicker (geometry 8, 87.2 um): does the gap depend on the cells across the gold?")
+    case(f"check_pin_{L}", {**set2_keys(1.0), **extra, "incflo.cryo_temp_top_bc": "pin"},
+         f"check_res_{L} with the pin top BC: the Godunov reference for check_mol_{L}")
+    case(f"check_mol_{L}", {**set2_keys(1.0), **extra, "incflo.cryo_temp_top_bc": "pin", "incflo.advection_type": '"MOL"'},
+         f"check_pin_{L} with MOL instead of Godunov (MOL needs the pin top BC)")
+
 case("check_facek", {"stop_time": "2.0", "incflo.cryo_geometry": "6", **GOLD_MAP, **layer(), **step_stop(1.0),
                      "incflo.cryo_temp_entry": "%g" % t_entry_const("gold", 1.0), **HALF,
                      "incflo.geometry": '"all_regular"', "incflo.eb_level0_only": "false", "amr.plot_per_exact": "0.5"},
-     "face-averaged k: set 3 gold at 1 m/s, 0-2 ms, half domain without the cup, with the box build (harmonic) "
-     "and the EB build (arithmetic); check_face_k.sh runs both")
+     "face-averaged k: set 3 gold at 1 m/s, 0-2 ms, half domain without the cup, with arithmetic and "
+     "harmonic face k (incflo.scalar_face_average); check_face_k.sh runs both")
 
 # ---- set 1: TC benchmark, the big paper's inputs + volume fractions -------------------
+SET1 = {"incflo.cryo_vfrac": "1", "incflo.cryo_vfrac_nsub": "8", "incflo.temp_iface_smooth_iters": "0",
+        "incflo.godunov_include_diff_in_forcing": "false", "amr.plotVariables": PLOT_VARS,
+        "incflo.cryo_entry_whole_bead": "1"}                         # bead above the surface as one lumped body (Yue, 2026-12-16)
+D_EFF = 0.075   # effective junction size of the 25 um-wire beads [mm] (size test 2026-12-16; TC2 SEM: wire crossing + end balls)
 for n, stop in ((1, None), (2, None), (3, None)):
-    case(f"set1_tc{n}", {"incflo.cryo_vfrac": "1", "incflo.cryo_vfrac_nsub": "8", "incflo.temp_iface_smooth_iters": "0",
-                         "amr.plotVariables": PLOT_VARS},
-         f"set 1: inputs.cryo_tc{n}_cup unchanged, with volume fractions", base=CUP / f"inputs.cryo_tc{n}_cup")
+    case(f"set1_tc{n}", dict(SET1), f"set 1: inputs.cryo_tc{n}_cup with volume fractions and the whole-bead entry",
+         base=CUP / f"inputs.cryo_tc{n}_cup")
+case("set1_tc2_d075", {**SET1, "incflo.cryo_tc_bead_diameter": "%.3f" % D_EFF},
+     f"set 1: inputs.cryo_tc2_cup with the effective {D_EFF * 1000:.0f} um bead", base=CUP / "inputs.cryo_tc2_cup")
+case("check_tc1_L7", {**CASES[-4][2], "amr.max_level": "7"},
+     "set1_tc1 at max_level 7 instead of 8: is the 55 um bead converged at L8?", base=CUP / "inputs.cryo_tc1_cup")
+
+# ---- set 1, 2023 data: the ~100 um bead (thesis TC1) in Simon's LE cup at four speeds ----------------
+# Contact temperature, bath (end of the record) and the motor speed after contact: results/pof/tc2023.py.
+sys.path.insert(0, str(REPO / "results" / "pof"))
+import tc2023                                                           # noqa: E402
+LE_CUP = {"geometry.prob_lo": "-28.0 -28.0 -10.0", "geometry.prob_hi": "28.0 28.0 0.0", "amr.n_cell": "112 112 20",
+          "cylinder.radius": "25.4", "amr.blocking_factor": "4 8 8 8 8 8 8 8 8"}
+for code, d_bead in [(c, d) for d in (tc2023.BEAD_D, D_EFF) for c in tc2023.SPEEDS]:
+    s = tc2023.summary(code)
+    case(f"set1_2023_{code}" + ("" if d_bead == tc2023.BEAD_D else f"_d{d_bead * 1000:03.0f}"),
+         {"stop_time": "%g" % s["t_stop"], **SET1, **LE_CUP, "incflo.cryo_geometry": "11",
+          "incflo.cryo_tc_bead_diameter": "%.3f" % d_bead, "incflo.cryo_plunge_protocol": "sim_inputs",
+          "incflo.cryo_plunge_vel": " ".join("%.4f" % -v for v in s["v"]),
+          "incflo.cryo_plunge_time": " ".join("%g" % t for t in s["starts"]),
+          "incflo.cryo_temp_entry": "%.1f" % s["T_entry"], "incflo.cryo_temp_eth": "%.1f" % s["T_bath"]},
+         f"set 1, 2023: {d_bead * 1000:.0f} um bead in Simon's LE cup, {code} ({s['v_contact']:.2f} m/s at contact), "
+         f"enters at {s['T_entry']:.1f} K (mean of {s['n']} trials), bath {s['T_bath']:.1f} K, measured motor speed",
+         base=CUP / "inputs.cryo_tc2_cup", drop=("incflo.cryo_tc_contact_time",))
 
 # ---- set 2: spheroids on the gold grid --------------------------------------------------
-case("set2_gold_spheroids", set2_keys(30.0), "set 2: 240 semi-spheroids (A, B, C) on the measured gold grid, measured plunge")
+case("set2_gold_spheroids", {**set2_keys(30.0), "incflo.cryo_sample_place": '"@REPO@/data/samples/cells.samples_spheroids3_half"', **HALF},
+     "set 2: 113 semi-spheroids (A, B, C) at x > 0 on the measured gold grid, mirrored by the half domain (226 in all), measured plunge")
 
 # ---- set 3: 10 um water layer, half domain -----------------------------------------------
 for body in ("gold", "sapphire", "diamond"):
@@ -144,21 +183,19 @@ for depth in (0.10, 0.25):
          {**BASE4, "incflo.cryo_n_solids": "1", "incflo.cryo_solid_0_shape": "serration",
           "incflo.cryo_solid_0_serr_radius": "%g" % R_GOLD, "incflo.cryo_solid_0_serr_zc": "%g" % R_GOLD,
           "incflo.cryo_solid_0_serr_depth": "%g" % depth, "incflo.cryo_solid_0_serr_nteeth": "24",
-          "incflo.cryo_solid_0_serr_duty": "0.5"},
-         f"set 4 serrated: 24 notches {depth * 1000:.0f} um deep on the leading arc; full domain (the teeth are not mirror-symmetric)")
-for ang in (30, 45, 60, 90):
-    case(f"set4_vane_a{ang}",
-         {**BASE4, **HALF, "incflo.cryo_n_solids": "1", "incflo.cryo_solid_0_shape": "vane",
-          "incflo.cryo_solid_0_material": "-7", "incflo.cryo_solid_0_center": "0.6 %.4f 0.3" % (FACE_GOLD + 0.010 + 0.05 + 0.05),
-          "incflo.cryo_solid_0_half": "0.025 0.05 0.25", "incflo.cryo_solid_0_angle": str(ang)},
-         f"set 4 turbulator, PROVISIONAL until our own design: a vane pair (mirror) at {ang} deg, over the lower face")
-for ang in (20, 45):
-    a = math.radians(ang)
-    case(f"set4_oblique_a{ang}",
-         {**BASE4, "incflo.cryo_plunge_angle": str(ang), "incflo.cryo_disk_init_x": "%.3f" % (-3.5 * math.tan(a)),
-          "incflo.cryo_plunge_vel": "-1.0 0.0", "incflo.cryo_plunge_time": "0.0 %.4f" % (7.0 / math.cos(a)),
-          "incflo.cryo_temp_entry": "%g" % t_entry_const("gold", math.cos(a))},
-         f"set 4 oblique plunge: {ang} deg in the grid plane, 1 m/s along the axis to 7 mm deep; full domain")
+          "incflo.cryo_solid_0_serr_duty": "0.5", "incflo.cryo_solid_0_serr_phase": "0.25", **HALF},
+         f"set 4 serrated: 24 notches {depth * 1000:.0f} um deep on the leading arc, a tooth centered on the bottom point (mirror-symmetric), half domain")
+BACK_GOLD = -0.0027                                                     # measured grid: back face y [mm]
+for tag, ang, what in (("a00", 0, "along the plunge"), ("out45", -45, "45 deg, downstream end outward"),
+                       ("in45", 45, "45 deg, downstream end inward")):
+    zs = (0.5, 1.0, 1.5, 2.0, 2.5)
+    keys = {**BASE4, **HALF, "incflo.cryo_n_solids": str(len(zs))}
+    for i, z in enumerate(zs):
+        keys.update({f"incflo.cryo_solid_{i}_shape": "vane", f"incflo.cryo_solid_{i}_material": "-7",
+                     f"incflo.cryo_solid_{i}_center": "0.6 %.4f %g" % (BACK_GOLD - 0.05, z),
+                     f"incflo.cryo_solid_{i}_half": "0.025 0.05 0.25", f"incflo.cryo_solid_{i}_angle": str(ang)})
+    case(f"set4_backvane_{tag}", keys,
+         f"set 4 back vanes, PROVISIONAL: 5 vanes (mirror) on the back face at x = 0.6 mm, 100 um tall, {what}")
 
 
 def write():
@@ -167,8 +204,10 @@ def write():
     order = []
     for name, base, keys, note in CASES:
         keys = {**keys, "incflo.cryo_temp_stats_file": f"temperature_stats_{name}.dat"}
+        btext = "".join(f"# dropped by make_inputs.py: {l}" if l.split("=")[0].strip() in DROP.get(name, ()) else l
+                        for l in base.read_text().splitlines(keepends=True))
         text = (f"# PoF run {name}: {note}\n# Generated by pof/make_inputs.py from {base.name}; do not edit, regenerate.\n\n"
-                + base.read_text() + f"\n#.......................................#\n# {name}\n#.......................................#\n"
+                + btext + f"\n#.......................................#\n# {name}\n#.......................................#\n"
                 + "".join(f"{k} = {v}\n" for k, v in keys.items()))
         (out / f"inputs.pof_{name}").write_text(text)
         order.append(f"{name:28s} # {note}")

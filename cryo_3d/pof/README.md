@@ -7,11 +7,11 @@ in order, is `runs.txt`.
 
 | File | What |
 |---|---|
-| `build_elbrus.sh` | Builds the cup (EB) executable and the box one (face-k check); elbrus has no GPU |
+| `build_elbrus.sh` | Builds the cup (EB) executable and the box one (a cross-check of the EB build, with `incflo.use_ppm=0`); elbrus has no GPU |
 | `run_pof.sh <case>` | One run, in the foreground; output in `/data/<user>/cryoflo/incflo/cryo_3d/pof_<case>_cpu_<date>`, linked from `runs/` |
 | `run_pof_queue.sh [sets/cases]` | Runs one after another under a memory guard: a set (`checks`, `set1` .. `set4`), a prefix (`set3_gold`) or cases; `--list` only prints them; log in the data dir |
 | `launch_elbrus.sh <sets/cases>` | From the Mac: starts the queue on elbrus in a detached tmux session |
-| `check_face_k.sh` | The face-k check: one box run with the box and the EB executable |
+| `check_face_k.sh` | The face-k check: one box run with arithmetic and with harmonic face k |
 | `make_inputs.py` | Regenerates the inputs (entry temperatures from `theory/entry_temperature.py`) |
 
 ## 0. Bring the code over
@@ -33,14 +33,18 @@ Runs go on elbrus only for now, always inside tmux (or screen), with all output 
 
 ## 2. Checks (about 2-3 days in all)
 
-    ./launch_elbrus.sh checks                  # check_facek runs twice, with the box and the EB build
+    ./launch_elbrus.sh checks                  # check_facek runs twice: arithmetic and harmonic face k
 
 | Case | Look at |
 |---|---|
-| `check_res_L6/L7/L8` | Set 2 at 0-2 ms (L8: 0-1 ms): sample temperatures (stats), the boundary layer (`results/pof/face_stats.py`). L6 close to L7 makes the sweeps 4-8x cheaper. `summary.txt` gives the mean advective Courant number and the forcing share of dt (`incflo.print_dt_terms`) |
+| `check_res_L6/L7/L8` | Set 2 at 0-1 ms: sample temperatures (stats), the boundary layer (`results/pof/boundary_layer.py`). L6 close to L7 makes the sweeps 4-8x cheaper. `summary.txt` gives the mean advective Courant number and the forcing share of dt (`incflo.print_dt_terms`) |
 | `check_forcing_L8` | The L8 case that blew down under the pin, with `godunov_include_diff_in_forcing = false`: stable to 0.5 ms supports the hypothesis (TODO.md) |
 | `check_symmetry_full/half` | The half domain in the cup: temperature and velocity in x > 0 should agree (in the box: 0.15 K, 0.1 % of U) |
-| `check_facek` (two runs) | Mean temperature of the layer (cell_type 0) with harmonic vs arithmetic face k |
+| `check_disk_L6/L7` | `check_res` on a solid gold disk of the grid's thickness (geometry 7): does the L6-L7 gap come from the mesh? |
+| `check_thick_L6/L7` | `check_disk` with the disk 4x thicker (geometry 8): does the L6-L7 gap depend on the cells across the gold? |
+| `check_pin_L6/L7` | `check_res` with the pin top BC: the reference for `check_mol` |
+| `check_mol_L6/L7` | `check_pin` with MOL advection (MOL needs the pin top BC): does the L6-L7 gap depend on the advection scheme? |
+| `check_facek` (two runs) | Mean temperature of the layer (cell_type 0) with harmonic vs arithmetic face k (`incflo.scalar_face_average`) |
 
 ## 3. Production
 
@@ -55,7 +59,7 @@ heat; `theory/water_vitreous.py`, 2026-12-07): build with that code before sets 
 | 1 | `set1_tc1..3` | TC cup, full | 5, 8, 40 ms | The big paper's inputs + volume fractions |
 | 2 | `set2_gold_spheroids` | LE cup, full | 30 ms | 240 spheroids, measured plunge, T_entry table |
 | 3 | `set3_<body>_U<speed>`, `_t020/040`, varying speed | LE cup, half | 30 ms (gold), 60 ms | 10 um layer, constant speed to 7 mm |
-| 4 | `set4_wiper_d1/2/4`, `set4_serr_*`, `set4_vane_a*`, `set4_oblique_a*` | half, except serrated and oblique | 10 ms | Wipers plot every 0.05 ms; vanes are provisional |
+| 4 | `set4_wiper_d1/2/4`, `set4_serr_*`, `set4_backvane_*` | half, except serrated | 10 ms | Wipers plot every 0.05 ms; back vanes are provisional |
 
 The baseline of set 4 is `set3_gold_U100`. A run stopped by the guard continues with
 `./run_pof.sh <case> amr.restart=<run dir>/chkNNNNN`. Integrals from half-domain runs (band
@@ -63,6 +67,6 @@ enstrophy, areas) are half of the full disk.
 
 ## 4. Analysis (outputs under /data too)
 
-    python results/pof/face_stats.py --run <run dir> --out <run dir>/face_stats.npz [--placement data/samples/cells.samples_spheroids3] [--radius 1.5]
+    python results/pof/boundary_layer.py --run <run dir> --out <run dir>/boundary_layer.npz [--placement data/samples/cells.samples_spheroids3] [--radius 1.5]
     python results/pof/renewal.py --stats <npz> --period <tau ms> --plot renewal.png
     python results/pof/disturbance.py --stats <npz> --from 2 --to 10

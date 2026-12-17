@@ -51,13 +51,12 @@ log() { echo "$(date '+%F %T')  $*" | tee -a "${qlog}"; }
 mem_avail_gb() { awk '/^MemAvailable:/ { printf "%d", $2 / 1048576 }' /proc/meminfo; }
 
 log "queue: ${cases[*]} | NRANKS=${NRANKS:-64} MEM_MIN_GB=${MEM_MIN_GB} | $(hostname)"
-BOX_EXE="${CUP_DIR}/../cryo_no_eb_3d/incflo3d.gnu.MPI.ex"     # check_facek runs with both builds
 for c in "${cases[@]}"; do
-  exes=("")
-  [[ "${c}" == check_facek ]] && exes=("${BOX_EXE}" "")
-  for exe in "${exes[@]}"; do
-    log "start ${c} ${exe:+(box build)} | MemAvailable $(mem_avail_gb) GB"
-    EXECUTABLE="${exe}" "${SCRIPT_DIR}/run_pof.sh" "${c}" > /dev/null 2>&1 &
+  args=("")
+  [[ "${c}" == check_facek ]] && args=(incflo.scalar_face_average=arithmetic incflo.scalar_face_average=harmonic)
+  for arg in "${args[@]}"; do
+    log "start ${c} ${arg} | MemAvailable $(mem_avail_gb) GB"
+    "${SCRIPT_DIR}/run_pof.sh" "${c}" ${arg} > /dev/null 2>&1 &
     launcher=$!
     while kill -0 "${launcher}" 2>/dev/null; do
         if (( $(mem_avail_gb) < MEM_MIN_GB )); then

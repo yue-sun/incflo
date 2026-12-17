@@ -5,6 +5,9 @@
 #
 #   ./run_pof.sh <case> [extra incflo args]          e.g. ./run_pof.sh check_res_L7
 #   NRANKS=64 EXECUTABLE=/abs/path/to.ex ./run_pof.sh <case>
+#   On the department Slurm cluster (job run -H slurm -n 2*NRANKS), output on the shared home:
+#   OMPI_MCA_rmaps_base_oversubscribe=1 OMPI_MCA_mpi_yield_when_idle=0 MPI_MAP=core \
+#   CRYO_DATA_ROOT=$HOME/cryoflo_data/incflo NRANKS=16 ./run_pof.sh <case>
 # For runs left alone, use run_pof_queue.sh (memory guard, one run after another).
 #
 # Build first (build_elbrus.sh). Writes run.log, host_usage.csv, disk_usage.csv,
@@ -18,6 +21,8 @@ REPO_ROOT="$(cd "${CUP_DIR}/../.." && pwd)"
 DATA_DIR="${CRYO_DATA_ROOT:-/data/$(id -un)/cryoflo/incflo}/$(basename "${CUP_DIR}")"
 EXECUTABLE="${EXECUTABLE:-${CUP_DIR}/incflo3d.gnu.TPROF.MPI.OMP.EB.ex}"
 NRANKS="${NRANKS:-64}"
+RUN_TAG="${RUN_TAG:-cpu}"     # in the run dir name: pof_<case>_<tag>_<date>
+MPI_MAP="${MPI_MAP:-numa}"   # core inside a Slurm allocation, whose cores may sit unevenly on the sockets
 
 (( $# >= 1 )) || { echo "usage: $0 <case> [incflo args]   (cases: pof/runs.txt)" >&2; exit 1; }
 case_name="$1"; shift
@@ -31,13 +36,14 @@ export OMPI_MCA_btl_vader_single_copy_mechanism=none
 [[ -x "${EXECUTABLE}" ]] || { echo "Executable not found: ${EXECUTABLE} (run build_elbrus.sh)" >&2; exit 1; }
 [[ -f "${input_path}" ]] || { echo "Missing input: ${input_path} (run make_inputs.py)" >&2; exit 1; }
 
-run_dir="${DATA_DIR}/pof_${case_name}_cpu_$(date +%m%d_%H%M%S)"
+run_dir="${DATA_DIR}/pof_${case_name}_${RUN_TAG}_$(date +%m%d_%H%M%S)"
 mkdir -p "${run_dir}" "${SCRIPT_DIR}/runs"
 ln -s "${run_dir}" "${SCRIPT_DIR}/runs/"
 sed "s#@REPO@#${REPO_ROOT}#g" "${input_path}" > "${run_dir}/${input_name}"
 cd "${run_dir}"
 echo "run dir: ${run_dir}"
-echo "executable: ${EXECUTABLE} ($(git -C "${REPO_ROOT}/incflo" log -1 --format='%h %s'))" | tee build_info.txt
+echo "executable: ${EXECUTABLE} ($(git -C "${REPO_ROOT}/incflo" log -1 --format='%h %s')$(git -C "${REPO_ROOT}/incflo" diff --quiet HEAD -- src || echo ', uncommitted src changes'))" | tee build_info.txt
+echo "args: $*" | tee -a build_info.txt
 
 # --- background monitors: per-rank memory/CPU every 30 s, disk every 5 min ---
 exe_name="$(basename "${EXECUTABLE}")"
@@ -57,7 +63,7 @@ trap 'kill ${mon1} ${mon2} 2>/dev/null || true' EXIT
 
 # --- run: one rank per physical core, spread over both sockets --------------
 set +e
-mpirun -np "${NRANKS}" --map-by numa --bind-to core --report-bindings \
+mpirun -np "${NRANKS}" --map-by "${MPI_MAP}" --bind-to core --report-bindings \
     -x OMP_NUM_THREADS -x OMPI_MCA_btl_vader_single_copy_mechanism \
     "${EXECUTABLE}" "${input_name}" \
     incflo.cryo_temp_stats_file="${run_dir}/temperature_stats_pof_${case_name}.dat" \
