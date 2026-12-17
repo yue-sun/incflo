@@ -7,7 +7,7 @@
 #include <cryo_properties.H>
 
 // Thermal properties by material, and their mixture in cells that an interface
-// cuts (incflo.cryo_vfrac). Materials are cell_type values: -1 ethane, -2..-7
+// cuts (incflo.cryo_vfrac). Materials are cell_type values: -1 ethane, -2..-8
 // solids, >= 0 water (samples and the sample layer).
 namespace cryo_mix
 {
@@ -20,7 +20,8 @@ namespace cryo_mix
         if (ct >= 0) { return Real(cryo_props::cp_water(T)) * Real(1000.0) * cryo_props::conv_cp; }
         switch (ct) {
         case -1: return Real(cryo_props::cp_ethane(T)) * Real(1000.0) * cryo_props::conv_cp;
-        case -2: return Real(cryo_props::cp_typeK(T)) * Real(1000.0) * cryo_props::conv_cp;
+        case -2:                                                    // thermocouple bead
+        case -8: return Real(cryo_props::cp_typeK(T)) * Real(1000.0) * cryo_props::conv_cp;   // and wire
         case -3:                                                    // gold EM grid
         case -6: return Real(cryo_grid::cp_gold(T)) * Real(1000.0) * cryo_props::conv_cp;
         case -4: return Real(cryo_grid::cp_sap(T)) * Real(1000.0) * cryo_props::conv_cp;
@@ -39,7 +40,8 @@ namespace cryo_mix
         if (ct >= 0) { return Real(cryo_props::lam_water(T)) * cryo_props::conv_k; }
         switch (ct) {
         case -1: return Real(cryo_props::lam_ethane(T)) * cryo_props::conv_k;
-        case -2: return Real(cryo_props::lam_typeK(T)) * cryo_props::conv_k;
+        case -2:
+        case -8: return Real(cryo_props::lam_typeK(T)) * cryo_props::conv_k;
         case -3:
         case -6: return Real(cryo_grid::k_gold(T)) * cryo_props::conv_k;
         case -4: return Real(cryo_grid::k_sap(T)) * cryo_props::conv_k;
@@ -95,16 +97,33 @@ namespace cryo_mix
         return vhc / rho_cell(phi_s, phi_w, ct_s);
     }
 
+    // Weight of the vapor film next to a dry cell at T: 0 below T_film, 1 from T_film + 5 K.
+    AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+    amrex::Real film_weight (amrex::Real T, amrex::Real T_film) noexcept
+    {
+        amrex::Real const w = (T - T_film) / amrex::Real(5.0);
+        return w < amrex::Real(0.0) ? amrex::Real(0.0) : (w > amrex::Real(1.0) ? amrex::Real(1.0) : w);
+    }
+
     // Conductivity in series, 1/k = sum phi/k_m. With the harmonic face average
     // of the diffusion operator this gives the exact resistance across a planar
-    // interface parallel to the cell faces, for any fraction.
+    // interface parallel to the cell faces, for any fraction. With a vapor film
+    // (weight w_film; cut cells and all-ethane cells), the ethane part's resistance
+    // phi_e/k_e tends to 1/k_film, k_film = h_film dx: the film's 1/h_film across the cell.
     AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
     amrex::Real k_cell (amrex::Real phi_s, amrex::Real phi_w, int ct_s,
-                        amrex::Real T, amrex::Real k_default) noexcept
+                        amrex::Real T, amrex::Real k_default,
+                        amrex::Real w_film = amrex::Real(0.0), amrex::Real k_film = amrex::Real(0.0)) noexcept
     {
         int const m = pure_material(phi_s, phi_w, ct_s);
-        if (m != mixed) { return k_mat(m, T, k_default); }
-        amrex::Real r = phi_ethane(phi_s, phi_w) / k_mat(-1, T, k_default);
+        if (m != mixed && !(m == -1 && w_film > amrex::Real(0.0))) { return k_mat(m, T, k_default); }
+        amrex::Real const phi_e = phi_ethane(phi_s, phi_w);
+        amrex::Real k_e = k_mat(-1, T, k_default);
+        if (w_film > amrex::Real(0.0) && phi_e > amrex::Real(0.0)) {
+            amrex::Real const k_f = amrex::min(k_e, k_film * phi_e);
+            k_e = (amrex::Real(1.0) - w_film) * k_e + w_film * k_f;
+        }
+        amrex::Real r = phi_e / k_e;
         if (phi_s > amrex::Real(0.0)) { r += phi_s / k_mat(ct_s, T, k_default); }
         if (phi_w > amrex::Real(0.0)) { r += phi_w / k_mat(0, T, k_default); }
         return amrex::Real(1.0) / r;

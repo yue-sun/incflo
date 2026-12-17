@@ -176,6 +176,8 @@ namespace cryo_grid
             {  4, 1.5,    0.08,    -4,   false,  0.0,    0.0,    0.0    },         // sapphire (160um)
             {  5, 1.5,    0.05,    -5,   false,  0.0,    0.0,    0.0    },         // diamond (100um)
             {  6, 0.0,    0.0,     -3,   false,  0.0,    0.0,    0.0,    true },   // gold EM grid, measured: height map from incflo.cryo_grid_file
+            {  7, 1.525,  0.0109,  -3,   false,  0.0,    0.0,    0.0    },         // solid gold disk, the measured grid's thickness (21.8um): a check
+            {  8, 1.525,  0.0436,  -3,   false,  0.0,    0.0,    0.0    },         // solid gold disk, 4x that thickness (87.2um): a check
         };
         constexpr int n_grids = sizeof(grids) / sizeof(grids[0]);
 

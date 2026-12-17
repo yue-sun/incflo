@@ -533,6 +533,9 @@ private:
     amrex::Vector<amrex::Real> m_mu_s;
     // Thermal diffusivity
     amrex::Real m_mu_T = 0.;
+    // Scalar diffusion coefficients to faces: harmonic (true) or arithmetic mean
+    // (incflo.scalar_face_average)
+    bool m_harmonic_scalar_eta = true;
     // specific heat capacity
     amrex::Real m_cp = 1.;
 
@@ -818,6 +821,17 @@ private:
     // materials (incflo.cryo_vfrac), sub-sampled with nsub^3 points
     bool m_cryo_vfrac = false;
     int m_cryo_vfrac_nsub = 8;
+    // Pure ethane cells held at or below its boiling point after every update: the excess
+    // heat leaves as vapor (incflo.cryo_ethane_boil_clamp; a bound on boiling, no vapor film)
+    bool m_cryo_ethane_boil_clamp = false;
+    // Temperature of thermocouple wire (cell_type -8) where it crosses the surface [K]
+    // (incflo.cryo_wire_temp_entry; < 0: the entry temperature)
+    amrex::Real m_cryo_wire_temp_entry = -1.;
+    // Vapor film on hot surfaces: in a cell with ethane next to a cell without ethane hotter than
+    // T_sat + m_cryo_film_superheat [K], the ethane part has the resistance 1 / m_cryo_film_h [W/(m^2 K)]
+    // (incflo.cryo_ethane_film_superheat, _h; < 0: off)
+    amrex::Real m_cryo_film_superheat = -1.;
+    amrex::Real m_cryo_film_h = -1.;
     amrex::Vector<amrex::Real> m_cryo_vfrac_time;   // stamp time of each level's fractions
     amrex::Vector<amrex::Real> m_cryo_plunge_vel;
     amrex::Vector<amrex::Real> m_cryo_plunge_time;
@@ -827,6 +841,13 @@ private:
     amrex::Vector<amrex::Real> m_cryo_temp_entry_time;
     amrex::Vector<amrex::Real> m_cryo_temp_entry_value;
     amrex::Real m_cryo_temp_entry_now = 0.;  // T_entry at the last stamp (cryo_update)
+    // The thermocouple bead's part above the surface as one lumped body (incflo.cryo_entry_whole_bead; geometries
+    // 10-12): it starts at T_entry and loses heat only by conduction into the wetted part, through the surface face
+    // above the bead's top-layer cells; bead cells entering through the surface take its temperature
+    bool m_cryo_entry_whole_bead = false;
+    amrex::Real m_cryo_above_T = -1.;         // temperature of the part above the surface; < 0: not started
+    amrex::Real m_cryo_above_time = -1.;      // time of its last update
+    amrex::Real m_cryo_bead_entry_now = -1.;  // temperature for entering bead cells and the surface above them; < 0: T_entry
     bool m_cryo_temp_top_dirichlet = false;  // incflo.cryo_temp_top_bc: pin (false) | dirichlet (true)
     amrex::Real m_cryo_temp_eth = 0.;
     amrex::Real m_cryo_disk_init_z = -1.;  // initial disk center z offset; -1 = use default (disk radius)

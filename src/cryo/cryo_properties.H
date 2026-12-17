@@ -161,7 +161,8 @@ namespace cryo_props
     {
         if (cell_type >= 0) { return rho_sam; }  // sample (water)
         switch (cell_type) {
-        case -2: return rho_tcp;                 // thermocouple
+        case -2:                                 // thermocouple bead
+        case -8: return rho_tcp;                 // thermocouple wire
         case -3:                                 // gold EM grid
         case -6: return rho_plu;                 // gold plunger / debug sphere
         case -4: return rho_sap;                 // sapphire disk
@@ -207,6 +208,9 @@ namespace cryo_props
         };
         return cryo_interp::eval_piecewise_cubic(T_K, knots, c);
     }
+
+    // Normal boiling point of ethane [K] (incflo.cryo_ethane_boil_clamp)
+    constexpr amrex::Real T_sat_ethane = 184.57;
 
     // Liquid ethane, NIST WebBook (C74840), 1 atm isobar, 90.4-184.6 K.
     // Cubic spline (not-a-knot); see theory/material_properties.ipynb.

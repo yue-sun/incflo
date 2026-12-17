@@ -2,6 +2,7 @@
 #include <cryo_tc_experiment.H>
 #include <cryo_sample_experiment.H>
 #include <cryo_grid.H>
+#include <cryo_mix.H>
 
 #include <algorithm>
 #include <limits>
@@ -43,6 +44,34 @@ void incflo::cryo_update(Real time)
     int const n_solids = m_cryo_n_solids;
     Real const temp_entry = cryo_temp_entry_at(time);
     m_cryo_temp_entry_now = temp_entry;   // the BCs and ghost fills until the next stamp
+    Real const temp_wire = (m_cryo_wire_temp_entry >= Real(0.0)) ? m_cryo_wire_temp_entry : temp_entry;
+    Real temp_bead = temp_entry;
+    if (m_cryo_entry_whole_bead)
+    {
+        // Part of the bead above the surface (z > 0): a spherical cap of height h
+        Real const R = disk.bead_radius;
+        Real const h = amrex::max(Real(0.0), amrex::min(Real(2.0) * R, Real(2.0) * R + disk.plunge_disp));
+        Real const V_above = Real(M_PI) * h * h * (Real(3.0) * R - h) / Real(3.0);
+        if (m_cryo_above_T < Real(0.0)) { m_cryo_above_T = temp_entry; m_cryo_above_time = time; }
+        Real const dt_above = time - m_cryo_above_time;
+        if (dt_above > Real(0.0) && V_above > Real(1.e-6) * R * R * R)
+        {
+            Real Q = Real(0.0), n = Real(0.0), T_top = Real(0.0);
+            cryo_bead_top_flux(m_cryo_above_T, Q, n, T_top);
+            if (n > Real(0.0))
+            {
+                Real const vhc = cryo_props::rho_mat(-2) * cryo_mix::cp_mat(-2, m_cryo_above_T, Real(1.0));
+                Real const T_new = m_cryo_above_T - Q * dt_above / (vhc * V_above);
+                // explicit step: never past the wetted top layer it relaxes toward
+                m_cryo_above_T = (Q > Real(0.0)) ? amrex::max(T_new, amrex::min(m_cryo_above_T, T_top)) : T_new;
+            }
+            amrex::Print() << "cryo_bead_above time " << time << " volume " << V_above << " temperature "
+                           << m_cryo_above_T << "\n";
+        }
+        if (time > m_cryo_above_time) { m_cryo_above_time = time; }
+        temp_bead = m_cryo_above_T;
+    }
+    m_cryo_bead_entry_now = temp_bead;
     bool const temp_top_pin = !m_cryo_temp_top_dirichlet;
 
     for (int lev = 0; lev <= finest_level; ++lev)
@@ -105,7 +134,8 @@ void incflo::cryo_update(Real time)
                             // Solid entering through the top face this step arrives at T_entry
                             else if (z >= probhi[2] - dx[2] && cell_type_old == -1 && cell_type_ijk != -1)
                             {
-                                temperature_ijk = temp_entry;
+                                temperature_ijk = (cell_type_ijk == -8) ? temp_wire
+                                                : (cell_type_ijk == -2) ? temp_bead : temp_entry;
                             }
                         });
         }
@@ -129,6 +159,46 @@ void incflo::cryo_update(Real time)
     if (m_cryo_vfrac)
     {
         for (int lev = 0; lev <= finest_level; ++lev) { cryo_update_vfrac(lev, time); }
+    }
+
+    if (m_use_temperature && m_cryo_ethane_boil_clamp)
+    {
+        Real const t_sat = cryo_props::T_sat_ethane;
+        bool const vfrac = m_cryo_vfrac;
+        for (int lev = 0; lev <= finest_level; ++lev)
+        {
+            auto &ld = *m_leveldata[lev];
+            for (MFIter mfi(ld.temperature, TilingIfNotGPU()); mfi.isValid(); ++mfi)
+            {
+                Box const &bx = mfi.tilebox();
+                Array4<Real> const &T = ld.temperature.array(mfi);
+                Array4<int const> const &ct = ld.cell_type.const_array(mfi);
+                if (vfrac) {
+                    Array4<Real const> const &vf = ld.cryo_vfrac.const_array(mfi);
+                    ParallelFor(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
+                    {
+                        if (ct(i,j,k) == -1 && vf(i,j,k,0) + vf(i,j,k,1) <= Real(0.0) && T(i,j,k) > t_sat) {
+                            T(i,j,k) = t_sat;
+                        }
+                    });
+                } else {
+                    ParallelFor(bx, [=] AMREX_GPU_DEVICE(int i, int j, int k) noexcept
+                    {
+                        if (ct(i,j,k) == -1 && T(i,j,k) > t_sat) { T(i,j,k) = t_sat; }
+                    });
+                }
+            }
+        }
+        for (int lev = finest_level - 1; lev >= 0; --lev)
+        {
+#ifdef AMREX_USE_EB
+            amrex::EB_average_down(m_leveldata[lev + 1]->temperature, m_leveldata[lev]->temperature,
+                                   0, 1, refRatio(lev));
+#else
+            amrex::average_down(m_leveldata[lev + 1]->temperature, m_leveldata[lev]->temperature,
+                                0, 1, refRatio(lev));
+#endif
+        }
     }
 #endif
 }
@@ -300,6 +370,8 @@ Vector<MultiFab> incflo::make_cryo_temperature_robinBC_MFs (int lev)
     Box const top = adjCellHi(geom[lev].Domain(), 2);
     int const ktop = geom[lev].Domain().bigEnd(2);
     Real const temp_entry = m_cryo_temp_entry_now;
+    Real const temp_wire = (m_cryo_wire_temp_entry >= Real(0.0)) ? m_cryo_wire_temp_entry : temp_entry;
+    Real const temp_bead = (m_cryo_bead_entry_now >= Real(0.0)) ? m_cryo_bead_entry_now : temp_entry;
     iMultiFab const& ct_mf = m_leveldata[lev]->cell_type;
 
     for (MFIter mfi(robin[0]); mfi.isValid(); ++mfi)
@@ -315,11 +387,52 @@ Vector<MultiFab> incflo::make_cryo_temperature_robinBC_MFs (int lev)
             if (ct.contains(i,j,ktop) && ct(i,j,ktop) != -1) {
                 a(i,j,k) = Real(1.0);
                 b(i,j,k) = Real(0.0);
-                f(i,j,k) = temp_entry;
+                f(i,j,k) = (ct(i,j,ktop) == -8) ? temp_wire : (ct(i,j,ktop) == -2) ? temp_bead : temp_entry;
             }
         });
     }
     return robin;
+}
+
+void incflo::cryo_bead_top_flux (Real T_above, Real& Q, Real& n, Real& T_mean) const
+{
+    // The bead sits on the finest level (incflo.tag_cell_type); its cells in the top layer touch the surface face,
+    // where the diffusion solve holds the temperature of the part above (Dirichlet): flux k (T_above - T) / (dx/2)
+    int const lev = finest_level;
+    auto const& ld = *m_leveldata[lev];
+    int const ktop = geom[lev].Domain().bigEnd(2);
+    Real const dx = geom[lev].CellSize(0);
+    Real const area_over_half = Real(2.0) * dx;                 // dx^2 / (dx / 2)
+    Real const k_default = m_mu_T;
+    Q = amrex::ReduceSum(ld.temperature, ld.cell_type, 0,
+        [=] AMREX_GPU_HOST_DEVICE (Box const& bx, Array4<Real const> const& T, Array4<int const> const& ct) -> Real
+        {
+            Real q = Real(0.0);
+            amrex::Loop(bx, [=, &q] (int i, int j, int k) noexcept {
+                if (k == ktop && ct(i,j,k) == -2) {
+                    q += cryo_mix::k_mat(-2, T(i,j,k), k_default) * (T_above - T(i,j,k)) * area_over_half;
+                }
+            });
+            return q;
+        });
+    T_mean = amrex::ReduceSum(ld.temperature, ld.cell_type, 0,
+        [=] AMREX_GPU_HOST_DEVICE (Box const& bx, Array4<Real const> const& T, Array4<int const> const& ct) -> Real
+        {
+            Real s = Real(0.0);
+            amrex::Loop(bx, [=, &s] (int i, int j, int k) noexcept { if (k == ktop && ct(i,j,k) == -2) { s += T(i,j,k); } });
+            return s;
+        });
+    n = amrex::ReduceSum(ld.temperature, ld.cell_type, 0,
+        [=] AMREX_GPU_HOST_DEVICE (Box const& bx, Array4<Real const> const&, Array4<int const> const& ct) -> Real
+        {
+            Real c = Real(0.0);
+            amrex::Loop(bx, [=, &c] (int i, int j, int k) noexcept { if (k == ktop && ct(i,j,k) == -2) { c += Real(1.0); } });
+            return c;
+        });
+    ParallelDescriptor::ReduceRealSum(Q);
+    ParallelDescriptor::ReduceRealSum(T_mean);
+    ParallelDescriptor::ReduceRealSum(n);
+    if (n > Real(0.0)) { T_mean /= n; }
 }
 
 void incflo::cryo_set_temperature_top_ghost (int lev, MultiFab& temperature)
@@ -329,6 +442,8 @@ void incflo::cryo_set_temperature_top_ghost (int lev, MultiFab& temperature)
 
     int const ktop = geom[lev].Domain().bigEnd(2);
     Real const temp_entry = m_cryo_temp_entry_now;
+    Real const temp_wire = (m_cryo_wire_temp_entry >= Real(0.0)) ? m_cryo_wire_temp_entry : temp_entry;
+    Real const temp_bead = (m_cryo_bead_entry_now >= Real(0.0)) ? m_cryo_bead_entry_now : temp_entry;
 
     for (MFIter mfi(temperature); mfi.isValid(); ++mfi)
     {
@@ -339,7 +454,9 @@ void incflo::cryo_set_temperature_top_ghost (int lev, MultiFab& temperature)
         Array4<int const> const& ct = ct_mf.const_array(mfi);
         ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
         {
-            if (ct.contains(i,j,ktop) && ct(i,j,ktop) != -1) { T(i,j,k) = temp_entry; }
+            if (ct.contains(i,j,ktop) && ct(i,j,ktop) != -1) {
+                T(i,j,k) = (ct(i,j,ktop) == -8) ? temp_wire : (ct(i,j,ktop) == -2) ? temp_bead : temp_entry;
+            }
         });
     }
 }
@@ -545,10 +662,9 @@ void incflo::cryo_read_solids()
         }
 
         pp.query((pre + "material").c_str(), s.material);
-        if (s.material != -2 && s.material != -3 && s.material != -4 &&
-            s.material != -5 && s.material != -6 && s.material != -7)
+        if (s.material > -2 || s.material < -8)
         {
-            amrex::Abort(pre + "material must be a solid cell_type (-2..-7)");
+            amrex::Abort(pre + "material must be a solid cell_type (-2..-8; -8 = thermocouple wire)");
         }
 
         Vector<Real> v3;
@@ -580,6 +696,7 @@ void incflo::cryo_read_solids()
         pp.query((pre + "serr_depth").c_str(), s.serr_depth);
         pp.query((pre + "serr_nteeth").c_str(), s.serr_nteeth);
         pp.query((pre + "serr_duty").c_str(), s.serr_duty);
+        pp.query((pre + "serr_phase").c_str(), s.serr_phase);
 
         v3.clear();
         pp.queryarr((pre + "ring_r").c_str(), v3);

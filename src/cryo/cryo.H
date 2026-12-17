@@ -104,6 +104,9 @@ void cryo_read_plunge_protocol();
 // Entry temperature at `time`: the constant incflo.cryo_temp_entry, or the
 // table cryo_temp_entry_time / _value, linear between points and held beyond.
 [[nodiscard]] amrex::Real cryo_temp_entry_at (amrex::Real time) const;
+// Heat flow [sim units] from the bead's part above the surface, at T_above, into the bead cells of the top layer
+// (finest level, Dirichlet at the surface face), their count and their mean temperature
+void cryo_bead_top_flux (amrex::Real T_above, amrex::Real& Q, amrex::Real& n, amrex::Real& T_mean) const;
 
 // incflo.cryo_temp_top_bc = dirichlet: T_entry on zhi above solid columns
 [[nodiscard]] bool cryo_temp_top_dirichlet () const noexcept { return m_sim_cryo && m_cryo_temp_top_dirichlet; }

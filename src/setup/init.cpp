@@ -111,6 +111,13 @@ void incflo::ReadParameters ()
             amrex::Abort("We currently require diffusion_type = 0 for explicit, 1 for Crank-Nicolson or 2 for implicit");
         }
 
+        std::string face_avg = "harmonic";
+        pp.query("scalar_face_average", face_avg);
+        if (face_avg != "harmonic" && face_avg != "arithmetic") {
+            amrex::Abort("incflo.scalar_face_average must be harmonic or arithmetic");
+        }
+        m_harmonic_scalar_eta = (face_avg == "harmonic");
+
         // Default is true; should we use tensor solve instead of separate solves for each component?
         pp.query("use_tensor_solve",use_tensor_solve);
         pp.query("use_tensor_correction",use_tensor_correction);
@@ -185,6 +192,17 @@ void incflo::ReadParameters ()
             pp.query("cryo_sample_layer_thickness", m_cryo_sample_layer_thickness);
             pp.query("cryo_vfrac", m_cryo_vfrac);
             pp.query("cryo_vfrac_nsub", m_cryo_vfrac_nsub);
+            pp.query("cryo_ethane_boil_clamp", m_cryo_ethane_boil_clamp);
+            pp.query("cryo_wire_temp_entry", m_cryo_wire_temp_entry);
+            pp.query("cryo_entry_whole_bead", m_cryo_entry_whole_bead);
+            if (m_cryo_entry_whole_bead && (m_cryo_geometry < 10 || m_cryo_geometry > 12)) {
+                amrex::Abort("incflo.cryo_entry_whole_bead needs a thermocouple geometry (cryo_geometry 10, 11, 12)");
+            }
+            pp.query("cryo_ethane_film_superheat", m_cryo_film_superheat);
+            pp.query("cryo_ethane_film_h", m_cryo_film_h);
+            if (m_cryo_film_superheat >= 0. && (m_cryo_film_h <= 0. || !m_cryo_vfrac)) {
+                amrex::Abort("incflo.cryo_ethane_film_superheat needs incflo.cryo_ethane_film_h > 0 and incflo.cryo_vfrac = 1");
+            }
             if (m_cryo_vfrac) {
                 if (m_cryo_vfrac_nsub < 1) {
                     amrex::Abort("incflo.cryo_vfrac_nsub must be at least 1");

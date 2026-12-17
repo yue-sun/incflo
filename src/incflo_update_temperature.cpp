@@ -193,11 +193,12 @@ void incflo::write_temperature_stats()
     return;
 #endif
 
-    constexpr int N_MAT = 7;                  // material codes -1..-7
+    constexpr int N_MAT = 8;                  // material codes -1..-8
     const int nsamp = m_cryo_n_samples;       // sample labels 1..nsamp
-    const int ntypes = N_MAT + nsamp;
+    const bool layer = m_cryo_sample_layer;   // the sample layer, code 0, last
+    const int ntypes = N_MAT + nsamp + (layer ? 1 : 0);
     constexpr Real BIG = Real(1.0e30);
-    // dense index: code c<0 -> -c-1 (0..6); sample label c>=1 -> N_MAT+(c-1)
+    // dense index: code c<0 -> -c-1 (0..7); sample label c>=1 -> N_MAT+(c-1); layer -> ntypes-1
 
     Gpu::DeviceVector<Real> d_sumTvol(ntypes), d_sumvol(ntypes),
         d_ncell(ntypes), d_tmin(ntypes), d_tmax(ntypes);
@@ -269,8 +270,10 @@ void incflo::write_temperature_stats()
                     idx = -c - 1;
                 } else if (c >= 1 && c <= nsamp) {
                     idx = N_MAT + (c - 1);
+                } else if (c == 0 && layer) {
+                    idx = ntypes - 1;
                 } else {
-                    return;                            // c==0 / out of range
+                    return;                            // c==0 without a layer / out of range
                 }
                 Real t = T(i,j,k);
                 Gpu::Atomic::Add(&p_sumTvol[idx], t * vol);
@@ -319,7 +322,7 @@ void incflo::write_temperature_stats()
 
     for (int idx = 0; idx < ntypes; ++idx)
     {
-        int code = (idx < N_MAT) ? -(idx + 1) : (idx - N_MAT + 1);
+        int code = (idx < N_MAT) ? -(idx + 1) : (idx < N_MAT + nsamp) ? (idx - N_MAT + 1) : 0;
         Real avg, mn, mx;
         if (ncell[idx] > Real(0.5))
         {

@@ -67,6 +67,7 @@ namespace cryo_stamp
         amrex::Real serr_depth = 0.;               // radial tooth depth
         int serr_nteeth = 0;                       // teeth count over the full circle
         amrex::Real serr_duty = amrex::Real(0.5);  // tooth fraction of one pitch (rest is notch)
+        amrex::Real serr_phase = 0.;               // pattern shift in pitches; serr_duty/2 centers a tooth on the bottom point
         // gear_rim (shape == 4): annular rim at the disk edge with y-extruding teeth
         amrex::Real rim_r_inner = 0.;              // inner radius of the rim annulus
         amrex::Real rim_r_outer = 0.;              // outer radius (typically = disk radius)
@@ -260,7 +261,7 @@ namespace cryo_stamp
                 Real const Ri = s.serr_R - s.serr_depth;
                 if (r2 <= Ri * Ri) { continue; }              // inside tooth root circle
                 Real const theta = std::atan2(rx, -rz);       // 0 at bottom of arc
-                Real frac = theta * Real(s.serr_nteeth) / Real(2.0 * M_PI);
+                Real frac = theta * Real(s.serr_nteeth) / Real(2.0 * M_PI) + s.serr_phase;
                 frac -= std::floor(frac);
                 if (frac >= s.serr_duty)
                 {

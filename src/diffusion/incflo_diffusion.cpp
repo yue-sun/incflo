@@ -330,51 +330,50 @@ incflo::average_scalar_eta_to_faces (int lev, int comp, MultiFab const& cc_eta) 
                                               dm, 1, 0, MFInfo(), fact),
                                      MultiFab(amrex::convert(ba,IntVect::TheDimensionVector(2)),
                                               dm, 1, 0, MFInfo(), fact))};
+    // incflo.scalar_face_average = harmonic (default): k_face = 2 kL kR/(kL+kR), flux-continuous
+    // at a material interface. The arithmetic mean gives ~k_solid/2 at a solid/ethane face: the
+    // first fluid cell takes the solid's temperature. With EB, faces of cut cells keep the
+    // centroid interpolation.
 #ifdef AMREX_USE_EB
     EB_interp_CellCentroid_to_FaceCentroid (cc, GetArrOfPtrs(r), 0, 0, 1, geom[lev],
                                             get_tracer_bcrec());
+    if (!m_harmonic_scalar_eta) {
+        fixup_eta_on_domain_faces(lev, r, cc);
+        return r;
+    }
+    auto const& flags = EBFactory(lev).getMultiEBCellFlagFab();
 #else
-    // Harmonic averaging: k_face = 2*kL*kR / (kL+kR).
-    // Physically correct at sharp material interfaces (continuity of heat flux).
-    // Arithmetic averaging would inflate k_face by O(k_hi/k_lo) at large-contrast
-    // boundaries (e.g. diamond/ethane ~7000x), causing solver ill-conditioning.
+    if (!m_harmonic_scalar_eta) {
+        amrex::average_cellcenter_to_face(GetArrOfPtrs(r), cc, Geom(lev));
+        fixup_eta_on_domain_faces(lev, r, cc);
+        return r;
+    }
+#endif
 #ifdef _OPENMP
 #pragma omp parallel if (Gpu::notInLaunchRegion())
 #endif
     for (MFIter mfi(cc, TilingIfNotGPU()); mfi.isValid(); ++mfi) {
         Box const& bx  = mfi.tilebox();
         Array4<Real const> const& cca = cc.const_array(mfi);
-        {
-            Box fbx = surroundingNodes(bx, 0);
-            Array4<Real> const& fa = r[0].array(mfi);
-            ParallelFor(fbx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept {
-                Real kL = cca(i-1,j,k), kR = cca(i,j,k);
-                Real s = kL + kR;
-                fa(i,j,k) = (s > Real(1.e-300)) ? Real(2.0)*kL*kR/s : Real(0.0);
-            });
-        }
-        {
-            Box fbx = surroundingNodes(bx, 1);
-            Array4<Real> const& fa = r[1].array(mfi);
-            ParallelFor(fbx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept {
-                Real kL = cca(i,j-1,k), kR = cca(i,j,k);
-                Real s = kL + kR;
-                fa(i,j,k) = (s > Real(1.e-300)) ? Real(2.0)*kL*kR/s : Real(0.0);
-            });
-        }
-#if (AMREX_SPACEDIM == 3)
-        {
-            Box fbx = surroundingNodes(bx, 2);
-            Array4<Real> const& fa = r[2].array(mfi);
-            ParallelFor(fbx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept {
-                Real kL = cca(i,j,k-1), kR = cca(i,j,k);
-                Real s = kL + kR;
-                fa(i,j,k) = (s > Real(1.e-300)) ? Real(2.0)*kL*kR/s : Real(0.0);
-            });
-        }
+#ifdef AMREX_USE_EB
+        Array4<EBCellFlag const> const& fl = flags.const_array(mfi);
 #endif
+        for (int d = 0; d < AMREX_SPACEDIM; ++d) {
+            Box fbx = surroundingNodes(bx, d);
+            IntVect const sh = IntVect::TheDimensionVector(d);
+            Array4<Real> const& fa = r[d].array(mfi);
+            ParallelFor(fbx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept {
+                IntVect const iv(AMREX_D_DECL(i,j,k));
+                IntVect const ivl = iv - sh;
+#ifdef AMREX_USE_EB
+                if (!fl(ivl).isRegular() || !fl(iv).isRegular()) { return; }
+#endif
+                Real kL = cca(ivl), kR = cca(iv);
+                Real s = kL + kR;
+                fa(iv) = (s > Real(1.e-300)) ? Real(2.0)*kL*kR/s : Real(0.0);
+            });
+        }
     }
-#endif
     fixup_eta_on_domain_faces(lev, r, cc);
     return r;
 }

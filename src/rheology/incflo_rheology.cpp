@@ -162,9 +162,37 @@ void incflo::compute_temperature_diff_coeff (Real /*time*/, Vector<MultiFab*> co
         Real const l_mu_T = m_mu_T;
 #ifdef INCFLO_SIM_CRYO
         bool const vfrac = m_cryo_vfrac;
+        bool const film = m_cryo_film_superheat >= Real(0.0);
+        Real const T_film = cryo_props::T_sat_ethane + m_cryo_film_superheat;
+        Real const k_film = Real(m_cryo_film_h * cryo_props::l_phys * cryo_props::conv_k) * Geom(lev).CellSize(0);
 #else
         bool const vfrac = false;
+        bool const film = false;
+        Real const T_film = Real(0.0);
+        Real const k_film = Real(0.0);
 #endif
+        // Vapor film: switched by the hottest face neighbor without ethane (solid or water), not by the
+        // film cell itself, whose temperature sits inside the film. T_dry: that temperature, -1 in cells
+        // with ethane and in ghost cells outside the level.
+        MultiFab T_dry;
+        if (vfrac && film) {
+            T_dry.define(mf->boxArray(), mf->DistributionMap(), 1, 1);
+            T_dry.setVal(Real(-1.0));
+#ifdef INCFLO_SIM_CRYO
+            for (MFIter mfi(T_dry, TilingIfNotGPU()); mfi.isValid(); ++mfi)
+            {
+                Box const& bx = mfi.tilebox();
+                Array4<Real> const& td = T_dry.array(mfi);
+                Array4<Real const> const& T_a = T_mf.const_array(mfi);
+                auto const& vf = m_leveldata[lev]->cryo_vfrac.const_array(mfi);
+                ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+                {
+                    if (cryo_mix::phi_ethane(vf(i,j,k,0), vf(i,j,k,1)) <= Real(0.0)) { td(i,j,k) = T_a(i,j,k); }
+                });
+            }
+#endif
+            T_dry.FillBoundary(Geom(lev).periodicity());
+        }
 
 #ifdef _OPENMP
 #pragma omp parallel if (Gpu::notInLaunchRegion())
@@ -175,7 +203,23 @@ void incflo::compute_temperature_diff_coeff (Real /*time*/, Vector<MultiFab*> co
             Array4<Real>      const& eta = mf->array(mfi);
             Array4<Real const> const& T_a = T_mf.const_array(mfi);
 
-            if (vfrac) {
+            if (vfrac && film) {
+                // cut cells in series, the ethane next to a dry cell as a vapor film (cryo_mix.H)
+                auto const& vf = m_leveldata[lev]->cryo_vfrac.const_array(mfi);
+                Array4<Real const> const& td = T_dry.const_array(mfi);
+                ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
+                {
+                    Real w = Real(0.0);
+                    if (cryo_mix::phi_ethane(vf(i,j,k,0), vf(i,j,k,1)) > Real(0.0)) {
+                        Real const Td = amrex::max(amrex::max(amrex::max(td(i-1,j,k), td(i+1,j,k)),
+                                                              amrex::max(td(i,j-1,k), td(i,j+1,k))),
+                                                   amrex::max(td(i,j,k-1), td(i,j,k+1)));
+                        if (Td > Real(0.0)) { w = cryo_mix::film_weight(Td, T_film); }
+                    }
+                    eta(i, j, k) = cryo_mix::k_cell(vf(i,j,k,0), vf(i,j,k,1), int(vf(i,j,k,2)),
+                                                    T_a(i,j,k), l_mu_T, w, k_film);
+                });
+            } else if (vfrac) {
                 // cut cells: the materials in series (cryo_mix.H)
                 auto const& vf = m_leveldata[lev]->cryo_vfrac.const_array(mfi);
                 ParallelFor(bx, [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept
