@@ -17,8 +17,7 @@ import entry_temperature as entry                                       # noqa: 
 
 BASE = HERE / "inputs.pof_base_cup"
 R_GOLD, FACE_GOLD = 1.525, 0.019                                        # measured grid: radius, face y [mm]
-GEOM = {"gold": 6, "sapphire": 4, "diamond": 5}
-STOP = {"gold": 30.0, "sapphire": 60.0, "diamond": 60.0}               # [ms], until the layer is cold
+STOP = 30.0                                                             # [ms] sets 2 and 3: run 0-15 ms, then restart
 PLOT_VARS = "velx vely velz magvel vort temperature cell_type p thermal_conductivity cryo_vfrac"
 
 
@@ -38,6 +37,7 @@ L8 = {"amr.max_level": "8", "amr.ref_ratio": "2 2 2 2 2 2 2 2", "amr.max_grid_si
       "incflo.temperr": "155. 155. 155. 120. 120. 1.e9 1.e9 1.e9", "incflo.gradtemperr": "20. 20. 10. 10. 5. 5. 5. 5.",
       "incflo.gradspeederr": "0.9 0.9 0.5 0.5 0.5 1.e9 1.e9 1.e9"}
 SAMPLES = {"incflo.cryo_sample_place": '"@REPO@/data/samples/cells.samples_spheroids3"'}
+SAMPLES_HALF = {"incflo.cryo_sample_place": '"@REPO@/data/samples/cells.samples_spheroids3_half"'}
 GOLD_MAP = {"incflo.cryo_grid_file": '"@REPO@/data/grids/grid_Au_carbon_realAu300QuantifoilR14_v260930.hmap"'}
 
 
@@ -74,6 +74,12 @@ def case(name, keys, note, base=BASE, drop=()):
 def set2_keys(stop):
     return {"stop_time": "%g" % stop, "incflo.cryo_geometry": "6", **GOLD_MAP, "incflo.cryo_plunge_protocol": "sample_experiment",
             **SAMPLES, **t_entry_measured()}
+
+
+def on_grid(motion, T_entry, stop=STOP):
+    """Set 2's setup: measured gold grid, the 113 samples at x > 0 mirrored by the half domain; `motion` is the plunge."""
+    return {"stop_time": "%g" % stop, "incflo.cryo_geometry": "6", **GOLD_MAP, **motion,
+            "incflo.cryo_temp_entry": "%g" % T_entry, **SAMPLES_HALF, **HALF}
 
 
 # ---- checks before production -------------------------------------------------------
@@ -141,61 +147,59 @@ for code, d_bead in [(c, d) for d in (tc2023.BEAD_D, D_EFF) for c in tc2023.SPEE
          base=CUP / "inputs.cryo_tc2_cup", drop=("incflo.cryo_tc_contact_time",))
 
 # ---- set 2: spheroids on the gold grid --------------------------------------------------
-case("set2_gold_spheroids", {**set2_keys(30.0), "incflo.cryo_sample_place": '"@REPO@/data/samples/cells.samples_spheroids3_half"', **HALF},
-     "set 2: 113 semi-spheroids (A, B, C) at x > 0 on the measured gold grid, mirrored by the half domain (226 in all), measured plunge")
+case("set2_gold_spheroids", on_grid(step_stop(1.0), t_entry_const("gold", 1.0)),
+     "set 2: 113 semi-spheroids (A, B, C) at x > 0 on the measured gold grid, mirrored by the half domain (226 in all), "
+     "1 m/s to 7 mm, then at rest (as set 3)")
 
-# ---- set 3: 10 um water layer, half domain -----------------------------------------------
-for body in ("gold", "sapphire", "diamond"):
-    for U in (1.0, 0.5, 2.0):
-        case(f"set3_{body}_U{int(round(U * 100)):03d}",
-             {"stop_time": "%g" % STOP[body], "incflo.cryo_geometry": str(GEOM[body]), **(GOLD_MAP if body == "gold" else {}),
-              **layer(), **step_stop(U),
-              "incflo.cryo_temp_entry": "%g" % t_entry_const(body, U), **HALF},
-             f"set 3: {body}, 10 um layer, {U} m/s to 7 mm, then at rest")
-for t_um in (20, 40):
-    case(f"set3_gold_U100_t{t_um:03d}",
-         {"stop_time": "30", "incflo.cryo_geometry": "6", **GOLD_MAP, **layer(t_um), **step_stop(1.0),
-          "incflo.cryo_temp_entry": "%g" % t_entry_const("gold", 1.0), **HALF},
-         f"set 3: gold, {t_um} um layer, 1 m/s to 7 mm")
+# ---- set 3: set 2 at other speeds (set 2 is the 1 m/s point) and with varying speed --------
+for U in (0.5, 2.0, 3.0, 4.0, 5.0):
+    case(f"set3_gold_U{int(round(U * 100)):03d}", on_grid(step_stop(U), t_entry_const("gold", U)),
+         f"set 3: set 2 at {U:g} m/s to 7 mm, then at rest")
 VARY = {"speedup": ([(-0.5, 7.0), (-2.0, 1.75)], 0.5, "0.5 m/s to 3.5 mm, then 2 m/s to 7 mm"),
         "slowdown": ([(-2.0, 1.75), (-0.5, 7.0)], 2.0, "2 m/s to 3.5 mm, then 0.5 m/s to 7 mm"),
         "reversal": ([(-1.0, 7.0), (1.0, 2.0), (-1.0, 2.0)], 1.0, "1 m/s to 7 mm, up 2 mm, down 2 mm"),
         "oscillation": ([(-1.0, 6.0)] + [(1.0, 1.0), (-1.0, 1.0)] * 3, 1.0, "1 m/s to 6 mm, then three 1 mm strokes up and down")}
 for name, (segs, U_in, what) in VARY.items():
-    case(f"set3_gold_{name}", {"stop_time": "30", "incflo.cryo_geometry": "6", **GOLD_MAP, **layer(), **profile(segs),
-                               "incflo.cryo_temp_entry": "%g" % t_entry_const("gold", U_in), **HALF},
-         f"set 3, varying speed: {what}")
+    case(f"set3_gold_{name}", on_grid(profile(segs), t_entry_const("gold", U_in)),
+         f"set 3, varying speed: set 2 with {what}")
 
-# ---- set 4: designs on the gold grid, 10 ms windows ----------------------------------------
-BASE4 = {"stop_time": "10", "incflo.cryo_geometry": "6", **GOLD_MAP, **layer(), **step_stop(1.0),
-         "incflo.cryo_temp_entry": "%g" % t_entry_const("gold", 1.0)}
-Y_BAR = FACE_GOLD + 0.010 + 0.095 + 0.075                               # face, layer, ~95 um gap, half bar
-for d in (1, 2, 4):
+# ---- set 4: set 2 plus one design, 10 ms windows ---------------------------------------------
+BASE4 = on_grid(step_stop(1.0), t_entry_const("gold", 1.0), stop=10.0)
+C_TOP = 0.020                                                           # tallest samples (C) above the face [mm]
+for d, gap in ((1, 0.085), (2, 0.085), (4, 0.085), (2, 0.025), (2, 0.200)):
     zs = [-d * (m - 0.5) for m in range(1, 20) if d * (m - 0.5) < 7.0]
-    keys = {**BASE4, **HALF, "amr.plot_per_exact": "0.05", "incflo.cryo_n_solids": str(len(zs))}
+    y_bar = FACE_GOLD + C_TOP + gap + 0.075                             # bar center: face, C top, gap, half bar
+    keys = {**BASE4, "amr.plot_per_exact": "0.05", "incflo.cryo_n_solids": str(len(zs))}
     for i, z in enumerate(zs):
         keys.update({f"incflo.cryo_solid_{i}_shape": "bar", f"incflo.cryo_solid_{i}_attach": "lab",
-                     f"incflo.cryo_solid_{i}_material": "-7", f"incflo.cryo_solid_{i}_center": "0.0 %.4f %g" % (Y_BAR, z),
+                     f"incflo.cryo_solid_{i}_material": "-7", f"incflo.cryo_solid_{i}_center": "0.0 %.4f %g" % (y_bar, z),
                      f"incflo.cryo_solid_{i}_half": "1.7 0.075 0.075"})
-    case(f"set4_wiper_d{d}", keys, f"set 4 wipers: lab bars every {d} mm (tau = {d} ms at 1 m/s), ~95 um over the layer")
-for depth in (0.10, 0.25):
-    case(f"set4_serr_{int(round(depth * 100)):03d}",
+    case(f"set4_wiper_d{d}" + ("" if gap == 0.085 else f"_g{gap * 1000:03.0f}"), keys,
+         f"set 4 wipers: lab bars every {d} mm (tau = {d} ms at 1 m/s), {gap * 1000:.0f} um over the tallest samples (C)")
+for n, duty, tag in ((12, 0.5, "n12"), (24, 0.5, "n24"), (48, 0.5, "n48"), (24, 0.25, "n24_short"), (24, 0.75, "n24_long")):
+    pitch = 2 * 3.141592653589793 * R_GOLD / n * 1000
+    case(f"set4_serr_{tag}",
          {**BASE4, "incflo.cryo_n_solids": "1", "incflo.cryo_solid_0_shape": "serration",
           "incflo.cryo_solid_0_serr_radius": "%g" % R_GOLD, "incflo.cryo_solid_0_serr_zc": "%g" % R_GOLD,
-          "incflo.cryo_solid_0_serr_depth": "%g" % depth, "incflo.cryo_solid_0_serr_nteeth": "24",
-          "incflo.cryo_solid_0_serr_duty": "0.5", "incflo.cryo_solid_0_serr_phase": "0.25", **HALF},
-         f"set 4 serrated: 24 notches {depth * 1000:.0f} um deep on the leading arc, a tooth centered on the bottom point (mirror-symmetric), half domain")
+          "incflo.cryo_solid_0_serr_depth": "0.1", "incflo.cryo_solid_0_serr_nteeth": str(n),
+          "incflo.cryo_solid_0_serr_duty": "%g" % duty, "incflo.cryo_solid_0_serr_phase": "%g" % (duty / 2)},
+         f"set 4 serrated: {n} teeth over the circle, tooth {duty * pitch:.0f} um and notch {(1 - duty) * pitch:.0f} um "
+         f"along the edge, 100 um deep, on the leading arc, a tooth centered on the bottom point (mirror-symmetric)")
 BACK_GOLD = -0.0027                                                     # measured grid: back face y [mm]
-for tag, ang, what in (("a00", 0, "along the plunge"), ("out45", -45, "45 deg, downstream end outward"),
-                       ("in45", 45, "45 deg, downstream end inward")):
+VANE_H = 0.200                                                          # [mm], above the back face's thermal BL
+for tag, ang, what in (("a00", 0, "along the plunge"),
+                       ("out22", -22.5, "22.5 deg, downstream end outward"), ("in22", 22.5, "22.5 deg, downstream end inward"),
+                       ("out45", -45, "45 deg, downstream end outward"), ("in45", 45, "45 deg, downstream end inward")):
     zs = (0.5, 1.0, 1.5, 2.0, 2.5)
-    keys = {**BASE4, **HALF, "incflo.cryo_n_solids": str(len(zs))}
+    keys = {**BASE4, "incflo.cryo_n_solids": str(len(zs))}
     for i, z in enumerate(zs):
         keys.update({f"incflo.cryo_solid_{i}_shape": "vane", f"incflo.cryo_solid_{i}_material": "-7",
-                     f"incflo.cryo_solid_{i}_center": "0.6 %.4f %g" % (BACK_GOLD - 0.05, z),
-                     f"incflo.cryo_solid_{i}_half": "0.025 0.05 0.25", f"incflo.cryo_solid_{i}_angle": str(ang)})
+                     f"incflo.cryo_solid_{i}_center": "0.6 %.4f %g" % (BACK_GOLD - VANE_H / 2, z),
+                     f"incflo.cryo_solid_{i}_half": "0.025 %g 0.25" % (VANE_H / 2), f"incflo.cryo_solid_{i}_angle": "%g" % ang})
     case(f"set4_backvane_{tag}", keys,
-         f"set 4 back vanes, PROVISIONAL: 5 vanes (mirror) on the back face at x = 0.6 mm, 100 um tall, {what}")
+         f"set 4 back vanes: 5 PTFE vanes (mirror) on the back face at x = 0.6 mm, {VANE_H * 1000:.0f} um tall, "
+         f"0.5 mm long, {what}")
+# lengths 0.25 and 1.0 mm follow at the angle that cools best (Yue, 2026-12-16)
 
 
 def write():

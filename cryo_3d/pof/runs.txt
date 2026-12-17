@@ -27,27 +27,28 @@ set1_2023_U010_d075          # set 1, 2023: 75 um bead in Simon's LE cup, U010 (
 set1_2023_U030_d075          # set 1, 2023: 75 um bead in Simon's LE cup, U030 (0.30 m/s at contact), enters at 209.2 K (mean of 1 trials), bath 90.8 K, measured motor speed
 set1_2023_U050_d075          # set 1, 2023: 75 um bead in Simon's LE cup, U050 (0.46 m/s at contact), enters at 218.8 K (mean of 5 trials), bath 90.0 K, measured motor speed
 set1_2023_U100_d075          # set 1, 2023: 75 um bead in Simon's LE cup, U100 (0.69 m/s at contact), enters at 243.9 K (mean of 5 trials), bath 88.0 K, measured motor speed
-set2_gold_spheroids          # set 2: 113 semi-spheroids (A, B, C) at x > 0 on the measured gold grid, mirrored by the half domain (226 in all), measured plunge
-set3_gold_U100               # set 3: gold, 10 um layer, 1.0 m/s to 7 mm, then at rest
-set3_gold_U050               # set 3: gold, 10 um layer, 0.5 m/s to 7 mm, then at rest
-set3_gold_U200               # set 3: gold, 10 um layer, 2.0 m/s to 7 mm, then at rest
-set3_sapphire_U100           # set 3: sapphire, 10 um layer, 1.0 m/s to 7 mm, then at rest
-set3_sapphire_U050           # set 3: sapphire, 10 um layer, 0.5 m/s to 7 mm, then at rest
-set3_sapphire_U200           # set 3: sapphire, 10 um layer, 2.0 m/s to 7 mm, then at rest
-set3_diamond_U100            # set 3: diamond, 10 um layer, 1.0 m/s to 7 mm, then at rest
-set3_diamond_U050            # set 3: diamond, 10 um layer, 0.5 m/s to 7 mm, then at rest
-set3_diamond_U200            # set 3: diamond, 10 um layer, 2.0 m/s to 7 mm, then at rest
-set3_gold_U100_t020          # set 3: gold, 20 um layer, 1 m/s to 7 mm
-set3_gold_U100_t040          # set 3: gold, 40 um layer, 1 m/s to 7 mm
-set3_gold_speedup            # set 3, varying speed: 0.5 m/s to 3.5 mm, then 2 m/s to 7 mm
-set3_gold_slowdown           # set 3, varying speed: 2 m/s to 3.5 mm, then 0.5 m/s to 7 mm
-set3_gold_reversal           # set 3, varying speed: 1 m/s to 7 mm, up 2 mm, down 2 mm
-set3_gold_oscillation        # set 3, varying speed: 1 m/s to 6 mm, then three 1 mm strokes up and down
-set4_wiper_d1                # set 4 wipers: lab bars every 1 mm (tau = 1 ms at 1 m/s), ~95 um over the layer
-set4_wiper_d2                # set 4 wipers: lab bars every 2 mm (tau = 2 ms at 1 m/s), ~95 um over the layer
-set4_wiper_d4                # set 4 wipers: lab bars every 4 mm (tau = 4 ms at 1 m/s), ~95 um over the layer
-set4_serr_010                # set 4 serrated: 24 notches 100 um deep on the leading arc, a tooth centered on the bottom point (mirror-symmetric), half domain
-set4_serr_025                # set 4 serrated: 24 notches 250 um deep on the leading arc, a tooth centered on the bottom point (mirror-symmetric), half domain
-set4_backvane_a00            # set 4 back vanes, PROVISIONAL: 5 vanes (mirror) on the back face at x = 0.6 mm, 100 um tall, along the plunge
-set4_backvane_out45          # set 4 back vanes, PROVISIONAL: 5 vanes (mirror) on the back face at x = 0.6 mm, 100 um tall, 45 deg, downstream end outward
-set4_backvane_in45           # set 4 back vanes, PROVISIONAL: 5 vanes (mirror) on the back face at x = 0.6 mm, 100 um tall, 45 deg, downstream end inward
+set2_gold_spheroids          # set 2: 113 semi-spheroids (A, B, C) at x > 0 on the measured gold grid, mirrored by the half domain (226 in all), 1 m/s to 7 mm, then at rest (as set 3)
+set3_gold_U050               # set 3: set 2 at 0.5 m/s to 7 mm, then at rest
+set3_gold_U200               # set 3: set 2 at 2 m/s to 7 mm, then at rest
+set3_gold_U300               # set 3: set 2 at 3 m/s to 7 mm, then at rest
+set3_gold_U400               # set 3: set 2 at 4 m/s to 7 mm, then at rest
+set3_gold_U500               # set 3: set 2 at 5 m/s to 7 mm, then at rest
+set3_gold_speedup            # set 3, varying speed: set 2 with 0.5 m/s to 3.5 mm, then 2 m/s to 7 mm
+set3_gold_slowdown           # set 3, varying speed: set 2 with 2 m/s to 3.5 mm, then 0.5 m/s to 7 mm
+set3_gold_reversal           # set 3, varying speed: set 2 with 1 m/s to 7 mm, up 2 mm, down 2 mm
+set3_gold_oscillation        # set 3, varying speed: set 2 with 1 m/s to 6 mm, then three 1 mm strokes up and down
+set4_wiper_d1                # set 4 wipers: lab bars every 1 mm (tau = 1 ms at 1 m/s), 85 um over the tallest samples (C)
+set4_wiper_d2                # set 4 wipers: lab bars every 2 mm (tau = 2 ms at 1 m/s), 85 um over the tallest samples (C)
+set4_wiper_d4                # set 4 wipers: lab bars every 4 mm (tau = 4 ms at 1 m/s), 85 um over the tallest samples (C)
+set4_wiper_d2_g025           # set 4 wipers: lab bars every 2 mm (tau = 2 ms at 1 m/s), 25 um over the tallest samples (C)
+set4_wiper_d2_g200           # set 4 wipers: lab bars every 2 mm (tau = 2 ms at 1 m/s), 200 um over the tallest samples (C)
+set4_serr_n12                # set 4 serrated: 12 teeth over the circle, tooth 399 um and notch 399 um along the edge, 100 um deep, on the leading arc, a tooth centered on the bottom point (mirror-symmetric)
+set4_serr_n24                # set 4 serrated: 24 teeth over the circle, tooth 200 um and notch 200 um along the edge, 100 um deep, on the leading arc, a tooth centered on the bottom point (mirror-symmetric)
+set4_serr_n48                # set 4 serrated: 48 teeth over the circle, tooth 100 um and notch 100 um along the edge, 100 um deep, on the leading arc, a tooth centered on the bottom point (mirror-symmetric)
+set4_serr_n24_short          # set 4 serrated: 24 teeth over the circle, tooth 100 um and notch 299 um along the edge, 100 um deep, on the leading arc, a tooth centered on the bottom point (mirror-symmetric)
+set4_serr_n24_long           # set 4 serrated: 24 teeth over the circle, tooth 299 um and notch 100 um along the edge, 100 um deep, on the leading arc, a tooth centered on the bottom point (mirror-symmetric)
+set4_backvane_a00            # set 4 back vanes: 5 PTFE vanes (mirror) on the back face at x = 0.6 mm, 200 um tall, 0.5 mm long, along the plunge
+set4_backvane_out22          # set 4 back vanes: 5 PTFE vanes (mirror) on the back face at x = 0.6 mm, 200 um tall, 0.5 mm long, 22.5 deg, downstream end outward
+set4_backvane_in22           # set 4 back vanes: 5 PTFE vanes (mirror) on the back face at x = 0.6 mm, 200 um tall, 0.5 mm long, 22.5 deg, downstream end inward
+set4_backvane_out45          # set 4 back vanes: 5 PTFE vanes (mirror) on the back face at x = 0.6 mm, 200 um tall, 0.5 mm long, 45 deg, downstream end outward
+set4_backvane_in45           # set 4 back vanes: 5 PTFE vanes (mirror) on the back face at x = 0.6 mm, 200 um tall, 0.5 mm long, 45 deg, downstream end inward
