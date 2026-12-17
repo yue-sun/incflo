@@ -72,3 +72,7 @@ cryo*/*
 !cryo*/*.sh
 !cryo*/pof/
 cryo*/pof/runs/
+
+# Python bytecode
+__pycache__/
+*.pyc
